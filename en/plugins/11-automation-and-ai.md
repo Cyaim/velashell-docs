@@ -130,7 +130,14 @@ Finite background job completion locally wakes its owning conversation and adds 
 
 ### 1.5 Model lists in the AI plugin settings
 
-Provider model lists in the settings sidebar are collapsed by default, regardless of model count; each provider row still shows its model count. When opening settings, if the active model's provider is collapsed, its provider row is selected without automatically expanding the list; if it was saved as expanded, the active model remains selected. The chat model is unchanged. Click a provider row or press → to expand and ← to collapse; manual choices are saved. Explicitly adding or navigating to a model still reveals it for editing.
+In model settings, the sidebar lists providers and their model counts, not individual models. Selecting a provider opens two tabs:
+
+- **Connection & credentials** holds the provider name, Base URL, default protocol and key slots. The local request preview masks the authentication header; it is not a connection test. Adding a provider requires no model ID. Saving the new provider opens its **Model inventory**.
+- **Model inventory** searches this provider’s models by display name or model ID. Add a model manually using the endpoint’s actual ID, or choose **Pull models**. Click a row to edit the model. To reorder rows, clear the search and drag a row by its handle. Each provider’s display order is saved by stable model ID, separately from the model sequence used for default selection and automatic fallback. When deleting a model, check its name in the dialog before confirming.
+
+Model detail separates **Call settings** (display name, model ID, token limits, reasoning effort and system prompt) from **Sampling & pricing** (temperature, top-p, stop sequences, Anthropic prompt caching and input/output/cached-input prices per million tokens). **Connection override** is off by default: the model inherits its provider’s protocol, address and credentials. Enable it only for a model that needs an exception; the origin and key rules in §1.8 still apply.
+
+Supported endpoint types are listed above **Add provider**. The default request preview is local; pulling models and testing a connection contact the endpoint.
 
 ### 1.6 AI file uploads and progress (SDK 2.1.1)
 
@@ -183,11 +190,11 @@ Download host permission is separate from upload/terminal/session-opening permis
    - VelaShell supports API keys and custom provider endpoints only; account sign-in, subscription authorization and OAuth configuration are no longer provided. This protects account security, reduces account-ban risk, lowers maintenance cost and keeps the interface simpler. For provider sign-in, we recommend the local gateway tools [Magpie](https://usemagpie.ai) and [Astra](https://astra-gate.si). Alternatively, connect an official Agent tool through VelaShell MCP. On upgrade, legacy subscription/OAuth settings are converted to API-key settings, and old OAuth tokens are deleted by secret name without being read or reused.
    - If what is to be cleared changes after confirming (another key saved elsewhere or a slot's value replaced), the commit refuses and asks again with different wording, so nothing the card did not list is cleared.
    - While the address change is unsaved, "Test" carries no stored key and sends only a key newly typed into the form.
-   - To add a provider, choose the OpenAI- or Anthropic-compatible protocol and enter the endpoint and API key.
+   - See §1.5 for the provider’s **Connection & credentials** tab and the per-model **Connection override**.
 2. **A model override on another origin must bring its own key**: for a model whose override base address has a different origin from the provider, none of the provider's keys (primary or extra slots) go along; to send a key, tick "Use a separate API Key for this model".
    It used to borrow Key 1 across origins — after a provider moved, the new primary key entered for the new address was sent to the old override address. The provider page names such models, and the model page explains that requests go without a key
    and offers "Use the provider's Key 1 here" (ticks the own-key box and fills the primary slot's current key into the form; it takes effect on Save).
-   When the provider's own address has no parseable origin (empty or mistyped), only the primary slot is used as before. Moving a model's override address to another origin still takes the model's own key along (left open).
+   When the provider's own address has no parseable origin (empty or mistyped), only the primary slot is used as before. If a model with a separate saved key moves to another origin, Test withholds that stored key while the edit is unsaved. Saving asks for confirmation before clearing the old key; a replacement key entered in the same save is kept instead.
 3. **Anthropic environment variables only for the official host**: when the Anthropic protocol has no key (the provider has none, a model ticked its own key but left it empty, or the key was cleared by an origin change and not yet replaced), the local `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` are used only for `https://api.anthropic.com` (default port;
    case, a trailing slash and `/v1` are normalized) — configuring only the environment variables to reach the official API still works, and with both set the SDK takes the former;
    for any other address both are explicitly set to null and nothing is sent (plain http, another port, or another host carrying the official name are not official).
