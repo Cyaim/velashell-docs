@@ -1,7 +1,7 @@
 # Collaboration: chat bridge and outbound MCP server
 
 > Owner: the AI assistant plugin (`plugins/VelaShell.Plugin.Ai`, id `velashell.ai`, shipped with the app).
-> Entry point: command palette → **`AI: Collaboration`**.
+> Click the cable icon at the top right of the AI chat panel, or search for **Collaboration** in the command palette.
 
 This page covers the two routes that let VelaShell's agent work **alongside people and other agents**.
 They point in opposite directions but share one security model (allowlists, modes, approvals), which is
