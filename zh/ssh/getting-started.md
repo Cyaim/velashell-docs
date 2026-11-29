@@ -644,6 +644,8 @@ AgentForwarder fwd = shell.Agent!;              // 随 shell 一起释放
 
 ## 九 读 `ssh_config`
 
+脚本可以在对应的 `Host` 段设置 `BatchMode yes`。这样建链时不会向用户询问私钥口令或要求确认主机钥；仍可用无需交互的凭据登录，不能无人确认的主机钥会被拒绝。`ProxyJump` 中的每一跳看它自己的 `Host` 段，不继承目标机的设置。见[拨号规格](spec/09-dialing.md)。
+
 ```csharp
 // LoadAsync 会展开 Include；Parse 只解析文本，不碰文件系统
 IReadOnlyList<SshConfigBlock> blocks = await SshConfigFile.LoadAsync(cancellationToken: ct);
