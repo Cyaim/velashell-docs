@@ -976,3 +976,9 @@ RFC 对接收方向没有同样的限制（对端可能在它发 KEXINIT 之前�
 尽力而为 —— 发不出去不影响断开动作本身。原因码：密钥交换里对端公开值不合格的（上表 `Q_C`/`Q_S` 长度、X25519 全零、
 ECDH 点、DH 越界、GEX 的 `p` 非素数与 `g` 越界、混合方法的两行）发 `SSH_DISCONNECT_KEY_EXCHANGE_FAILED = 3`（§3.7.4），
 其余发 `SSH_DISCONNECT_PROTOCOL_ERROR = 2`。
+
+### ML-DSA-44 / Ed25519 复合身份签名
+
+依据 [SSHM composite signatures 草案 01 §§4–5](https://www.ietf.org/archive/id/draft-ietf-sshm-composite-sigs-01.html)。这不是密钥交换算法。公钥与签名载荷各为算法名和一个 SSH string；后者依次拼接 ML-DSA 与 Ed25519 分量，公钥长度为 1312＋32，签名长度为 2420＋64。对原文求 SHA-512 并依 §4.2.2 加前缀、标签与空上下文字节形成代表消息；ML-DSA 的内部上下文为该标签，Ed25519 签同一代表消息。两项验签都必须成功，拒绝错误长度及多余数据。私钥材料为两个独立的 32 字节种子，导入时校验与公钥一致。
+
+证书名为普通算法名加 `-cert`，不是旧式 OpenSSH 证书后缀。证书持有者及 CA 的签名分别验证。新算法不改变现有普通算法的相对优先级，不进入排除 Ed25519 的策略；主机钥与用户认证使用同一密钥格式。

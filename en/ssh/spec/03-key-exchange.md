@@ -981,3 +981,9 @@ Blocking the receiving side as well would lose data.
 on a best-effort basis —— failure to send it does not affect the disconnect itself. Reason code: a peer public value failing its checks during key exchange (in the table above: wrong `Q_C`/`Q_S` length, all-zero X25519,
 the ECDH point, DH out of range, a non-prime GEX `p` or an out-of-range `g`, and the two hybrid rows) sends `SSH_DISCONNECT_KEY_EXCHANGE_FAILED = 3` (§3.7.4);
 everything else sends `SSH_DISCONNECT_PROTOCOL_ERROR = 2`.
+
+### ML-DSA-44 / Ed25519 composite authentication signatures
+
+See [SSHM composite signatures draft 01 §§4–5](https://www.ietf.org/archive/id/draft-ietf-sshm-composite-sigs-01.html). This is not a key exchange method. A public key or signature contains its algorithm name and one SSH string. The latter concatenates ML-DSA then Ed25519 components: 1312 + 32 bytes for a key, 2420 + 64 for a signature. Construct the representative from the prefix, label, empty context length and SHA-512 of the message as in §4.2.2. ML-DSA uses the label as its internal context; Ed25519 signs the same representative. Both verifications must succeed; reject incorrect lengths and trailing data. Private material comprises two independent 32-byte seeds; check the corresponding public key on import.
+
+The certificate name appends `-cert`, not the legacy OpenSSH suffix. Verify the holder's signature separately from the CA signature. Preserve the relative order of existing algorithms and exclude this algorithm from policies excluding Ed25519. Host and user authentication share the key format.

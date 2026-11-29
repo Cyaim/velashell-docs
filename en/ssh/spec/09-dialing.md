@@ -648,3 +648,7 @@ The local target side of `RemoteForward` reads the same way (`RemoteForward /var
 〔History〕Before 2026-10-31 this library recognized only double quotes, removed them only when they enclosed the whole value, and recognized neither single quotes nor backslashes:
 `IdentityAgent \\.\pipe\x` read as `\\.\pipe\x` while `ssh` read `\.\pipe\x` —— the host exported named pipes as-is, `ssh` could not use them, and this library read them back "fine", so nothing looked wrong;
 `UserKnownHostsFile "C:\a b\kh"` had its quotes removed and was then split on the space, leaving only `C:\a`; the second pattern of `Host x "t"` kept its quotes; the `#` in `'a #b'` was taken for a comment.
+
+### BatchMode: do not prompt
+
+Per [ssh_config(5)](https://man.openbsd.org/ssh_config.5#BatchMode), resolve the first matching `BatchMode yes|no` independently for the target and each jump host; the default is `no`. With `yes`, do not invoke callbacks requiring a human answer, including host key confirmation, key passphrases, password changes and keyboard-interactive prompts. Never relax host verification because nobody is there to confirm. Non-prompting credentials remain eligible; an encrypted key that cannot be unlocked does not preclude later credentials. If none works, report normal authentication failure. Console redirection is not an input to this option.

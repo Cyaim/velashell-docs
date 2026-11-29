@@ -649,6 +649,8 @@ instead **the agent protocol is parsed and then forwarded** — only by parsing 
 
 ## 9. Reading `ssh_config`
 
+For a script, set `BatchMode yes` in the matching `Host` section. The connection will not ask for key passphrases or host key confirmation. Credentials usable without a prompt can still authenticate; a host key that requires confirmation is rejected. Each `ProxyJump` hop uses its own matching `Host` section, not the target's setting. See the [dialing specification](spec/09-dialing.md).
+
 ```csharp
 // LoadAsync expands Include; Parse only parses text and does not touch the file system
 IReadOnlyList<SshConfigBlock> blocks = await SshConfigFile.LoadAsync(cancellationToken: ct);
