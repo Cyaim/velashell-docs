@@ -495,6 +495,44 @@ sequenceDiagram
 新增一个跨层服务的正确姿势：契约放 `Core`，实现放 `Infrastructure`，
 注册写进该层的 `*ServiceCollectionExtensions`，**不要**在组合根里直接 `new`。
 
+## 11. 日志
+
+宿主业务代码里写日志一律经 `Microsoft.Extensions.Logging` 的 `ILogger`，不用 `Trace.WriteLine` / `Debug.WriteLine`，
+也不为某个功能另写一个写文件的日志类。入口是 `Core` 里的 [`AppLog`](https://github.com/joesdu/VelaShell/blob/main/src/VelaShell.Core/Logging/AppLog.cs)
+（`Core` 只依赖随共享框架自带的 `Microsoft.Extensions.Logging.Abstractions`）；底层落盘管道在 `Infrastructure` 的 `DiagnosticLog` 里由
+**Serilog**（`Serilog` + `Serilog.Extensions.Logging` + `Serilog.Sinks.File`）装配，把结构化消息模板、命名属性与作用域一路送到文件落点，
+而业务层不直接碰 `Serilog` 命名空间（`Design/UnifiedLoggingTests` 守住）。
+
+- **取日志器**：类里放一个 `private static readonly ILogger Log = AppLog.For("SSH");`。静态类、视图模型这类不经 DI 构造的地方都用这种写法；
+  经 DI 构造的服务直接要 `ILogger<T>`（`AddVelaShellInfrastructure` 注册了 `AppLog.Factory` 与 `ILogger<>`），类别取类型名、去掉命名空间。
+- **类别就是日志行里方括号那一段**（Serilog 的 `SourceContext`，如 `SSH`、`Sync`、`Secrets`、`XServer`、`Plugin:<插件 id>`、`PluginHost:<插件 id>`、`RemoteFs:<插件 id>` …），
+  沿用了迁移前 `Trace.WriteLine("[SSH] …")` 的前缀。诊断包的脱敏规则认得 `[SSH] 用户@主机:端口 closed` 这一行，类别名不要随手改。
+- **消息模板**：写 `Log.LogWarning("Open {Name} failed: {Error}", profile.Name, ex.Message)`，不用插值字符串；
+  要整段堆栈时把异常作为第一个参数（`Log.LogWarning(ex, "…")`），落点把它接在下一行。输出模板用 `{Message:lj}` 去掉字符串参数两侧的引号，保证脱敏正则照常匹配。日志行用英文为主，诊断日志里的中文不算界面文案（`LocalizedKeyUsageTests` 放过 `LogXxx(` 所在的行）。
+- **级别**：失败、被拒、超时记 Warning；未处理异常、启动失败记 Error；正常的生命周期事件记 Information；
+  每键都会走到的诊断（命令补全）记 Debug，并且先查 `Log.IsEnabled(LogLevel.Debug)` 再拼实参。
+- **写日志从不抛异常**：提供程序或某个落点出错都吞掉。日志器在诊断日志挂上之前也能取，之后写的照样落盘。
+
+Serilog 管道由 `DiagnosticLog.Initialize` 在 `Program.Main` 最开头挂进 `AppLog`，退出时由 `DiagnosticLog.CloseAndFlush()` 刷盘释放句柄。
+同一个日志目录（默认 `~/.velashell/logs`）里按 `SourceContext` 分出三条子管道，均开 `shared: true`（第二个进程在单实例互斥锁之前写启动失败/转发结果不会撞文件锁，在线导出诊断包也能共享读）：
+
+| 文件 | 收哪些类别 | 说明 |
+| --- | --- | --- |
+| `velashell-yyyyMMdd.log` | 除 `RemoteEdit` 以外全部 | 诊断日志。默认 Information 及以上；每天最多 64 MB（`rollOnFileSizeLimit: false`，超限后当天其余的行丢弃）。诊断包默认收它 |
+| `remote-edit-yyyyMMdd.log` | `RemoteEdit` | 外部编辑会话。满是本机与远端的文件路径，所以不进诊断日志，诊断包里要勾选才收；每天最多 1 MB |
+| `startup.log` | `StartupFailure` | 启动 / 单实例转发失败，同时也进诊断日志 |
+
+每条一行：`2026-12-01 10:00:00.123 [07] WRN [SSH] 正文`（时间、托管线程 id、三个字母的级别、类别、正文），有异常时全文接在下面几行。
+调试器挂着时日志同时进它的输出窗口。仍走 `Trace` 的输出（第三方库）由 `TraceToLogListener` 兜进来，类别 `Trace`。
+旧日志与崩溃记录按 7 天清理（Serilog 的 `retainedFileCountLimit` + `DiagnosticLog.Prune`）。
+
+两个环境变量：`VELASHELL_LOG_LEVEL`（既认 `.NET` 的 `LogLevel` 名也认 Serilog 的 `LogEventLevel` 名，如 `Debug` / `Trace` / `Verbose` / `Warning`）改诊断日志的门槛；
+`VELASHELL_SUGGEST_DIAG=1` 用 Serilog 的 `MinimumLevel.Override("Suggest", Debug)` 只给命令补全（类别 `Suggest`）放开 Debug，写进诊断日志（原先单独写 `%TEMP%\velashell-suggest.log`）。
+
+不在这套里的：插件经 SDK 的 `IPluginLogger` 写（对外契约，宿主侧 `HostPluginLogger` 把它接进 `ILogger`，另落一份按插件的日志，见 [插件进程模型](../plugins/02-architecture.md)）；
+隔离插件宿主进程 `VelaShell.PluginHost` 只依赖 SDK，那里的 `Trace.WriteLine` 不收集；`VelaShell.Ssh` 与 `VelaShell.XServer` 两个库不写宿主日志，由宿主拿到结果后再记（如连接结束原因 `SshConnection.Completion`、X 服务端的 `X11ServerOptions.Log` 回调）；
+会话日志（终端原始输出）与传输记录是功能数据，不是诊断日志。
+
 ## 相关文档
 
 | 文档 | 内容 |

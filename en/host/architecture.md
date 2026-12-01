@@ -598,6 +598,60 @@ The right way to add a cross-layer service: contract in `Core`, implementation i
 `Infrastructure`, registration in that layer's `*ServiceCollectionExtensions` — **never** a bare
 `new` in the composition root.
 
+## 11. Logging
+
+Application code in the host logs exclusively through `Microsoft.Extensions.Logging`'s `ILogger`: no `Trace.WriteLine` / `Debug.WriteLine`,
+and no feature-specific class that writes its own log file. The entry point is
+[`AppLog`](https://github.com/joesdu/VelaShell/blob/main/src/VelaShell.Core/Logging/AppLog.cs) in `Core` (`Core` depends only on
+`Microsoft.Extensions.Logging.Abstractions`, which ships with the shared framework). On the `Infrastructure` side, `DiagnosticLog`
+wires up **Serilog** (`Serilog` + `Serilog.Extensions.Logging` + `Serilog.Sinks.File`) as the file-writing backend, carrying structured
+message templates, named properties and scopes all the way to the file sinks while keeping the `Serilog` namespace out of application
+code (`Design/UnifiedLoggingTests` enforces both rules).
+
+- **Getting a logger**: put `private static readonly ILogger Log = AppLog.For("SSH");` in the class. Static classes, view models
+  and anything else not built by DI use this form; services built by DI ask for `ILogger<T>` (`AddVelaShellInfrastructure`
+  registers `AppLog.Factory` and `ILogger<>`), whose category is the type name without its namespace.
+- **The category is the bracketed part of the log line** (Serilog's `SourceContext`, such as `SSH`, `Sync`, `Secrets`, `XServer`,
+  `Plugin:<plugin id>`, `PluginHost:<plugin id>`, `RemoteFs:<plugin id>` …), carried over from the `Trace.WriteLine("[SSH] …")`
+  prefixes used before the migration. The diagnostic bundle's redaction recognises the `[SSH] user@host:port closed` line, so do not rename categories casually.
+- **Message templates**: write `Log.LogWarning("Open {Name} failed: {Error}", profile.Name, ex.Message)`, not an interpolated string;
+  when the whole stack trace is wanted, pass the exception first (`Log.LogWarning(ex, "…")`) and the sink puts it on the following lines.
+  The output template uses `{Message:lj}` so string arguments are not wrapped in quotes and redaction regexes continue to match.
+  Log text is mostly English; Chinese text in a diagnostic log is not UI text (`LocalizedKeyUsageTests` skips lines with a `LogXxx(` call).
+- **Levels**: failures, refusals and timeouts are Warning; unhandled exceptions and startup failures are Error; normal lifecycle
+  events are Information; diagnostics on a per-keystroke path (command suggestions) are Debug, guarded by
+  `Log.IsEnabled(LogLevel.Debug)` before the arguments are built.
+- **Logging never throws**: failing providers and sinks are swallowed. A logger can be taken before the Serilog pipeline is
+  attached, and what it writes afterwards still reaches the files.
+
+`DiagnosticLog.Initialize` attaches the Serilog pipeline to `AppLog` at the very start of `Program.Main`, and `DiagnosticLog.CloseAndFlush()`
+flushes and releases the file handles on exit. Within one log directory (`~/.velashell/logs` by default), three sub-loggers split events by
+`SourceContext`, all opened with `shared: true` (so a second process logging a startup/forwarding failure before the single-instance mutex
+does not hit a file lock, and live diagnostic-bundle exports can read concurrently):
+
+| File | Categories | Notes |
+| --- | --- | --- |
+| `velashell-yyyyMMdd.log` | everything except `RemoteEdit` | The diagnostic log. Information and above by default; at most 64 MB per day (`rollOnFileSizeLimit: false`, dropping the rest of the day once the cap is reached). The diagnostic bundle includes it by default |
+| `remote-edit-yyyyMMdd.log` | `RemoteEdit` | External-editing sessions. Full of local and remote file paths, so it stays out of the diagnostic log and goes into the bundle only when ticked; at most 1 MB per day |
+| `startup.log` | `StartupFailure` | Startup and single-instance forwarding failures; these also go into the diagnostic log |
+
+One line per entry: `2026-12-01 10:00:00.123 [07] WRN [SSH] text` (time, managed thread id, three-letter level, category, text),
+with the full exception on the lines below when there is one. With a debugger attached, entries also go to its output window.
+Output that still goes through `Trace` (third-party libraries) is picked up by `TraceToLogListener` under the category `Trace`.
+Old logs and crash reports are pruned after 7 days (Serilog's `retainedFileCountLimit` plus `DiagnosticLog.Prune`).
+
+Two environment variables: `VELASHELL_LOG_LEVEL` (accepting both `.NET` `LogLevel` and Serilog `LogEventLevel` names such as
+`Debug` / `Trace` / `Verbose` / `Warning`) changes the diagnostic log's threshold; `VELASHELL_SUGGEST_DIAG=1` uses Serilog's
+`MinimumLevel.Override("Suggest", Debug)` to open up Debug for command suggestions only (category `Suggest`), written into the
+diagnostic log (it used to be a separate `%TEMP%\velashell-suggest.log`).
+
+Outside this scheme: plugins log through the SDK's `IPluginLogger` (a public contract; on the host side `HostPluginLogger` feeds it
+into `ILogger` and keeps a per-plugin log, see the [plugin process model](../plugins/02-architecture.md)); the isolated plugin host
+process `VelaShell.PluginHost` depends on the SDK only, and its `Trace.WriteLine` output is not collected; the `VelaShell.Ssh` and
+`VelaShell.XServer` libraries do not write the host log, and the host records what they hand back (for example the end-of-connection
+reason from `SshConnection.Completion`, or the X server's `X11ServerOptions.Log` callback); session logs (raw
+terminal output) and transfer records are feature data, not diagnostic logs.
+
 ## Related documents
 
 | Document | Contents |

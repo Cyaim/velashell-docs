@@ -677,10 +677,11 @@ Rules from Settings → Output Rules (§14.6) whose action is "Auto-answer" send
       settings page describes it as “Applies to the external editor and the system default app: when off, their local copy is
       not watched and nothing is sent back. Saving in the built-in editor always uploads”.
   - **Remote-editing diagnostic log** `<data root>/logs/remote-edit-yyyyMMdd.log` (by default `~/.velashell/logs/remote-edit-yyyyMMdd.log`; one file per day, with 7 days kept by default;
-    it moves with the data root when `--data-root` changes it): always on, one line per event as `time [stage] detail`,
+    it moves with the data root when `--data-root` changes it): always on, one line per event as `time [thread] level [RemoteEdit] [stage] detail` (the same line format as the diagnostic log, see [host layering architecture](architecture.md) §11),
     stages being open / watch / upload / close — enough to see whether the watcher got the event, whether the upload
     started and which step failed (this path fails as “saved, but nothing happened”, with no exception and no UI feedback).
-    Past 1 MB the whole file is cleared and restarted; write failures are silent and never affect editing or uploading.
+    At most 1 MB is written per day, and once the cap is reached the rest of that day's lines are dropped. Write failures are silent and never affect editing or uploading.
+    These lines do not go into the diagnostic log `velashell-*.log` (they are full of local and remote file paths, which the diagnostic bundle leaves out by default).
     Only the two external-program paths log here; the built-in editor does not go through it.
   - Drag a local file here = **upload** (triggers the file transfer component in §9); drag a list item locally = **download**.
   - **Type to locate** (since 2026-10-12; in the remote pane, the local pane of dual-pane documents, and the terminal sidebar's file browser): with focus in that pane, typing the first letters of a name follows the upload picker's rules (characters typed within one second build one prefix, repeating one letter cycles, case-insensitive, `..` never matches, the item is scrolled into view and gets focus); entering another folder starts a fresh prefix. Typing does nothing to a pane that doesn't have focus (the terminal, the other pane). When the rows are replaced wholesale (entering a folder, refresh, background auto-refresh), focus stays in that pane's list — on a row fully inside the viewport, without scrolling — so typing keeps working. With a single folder (or `..`) selected, Enter opens it (like a double-click); Enter on a file does nothing (double-clicking a file downloads and opens it, which a stray Enter should not trigger).

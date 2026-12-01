@@ -591,7 +591,7 @@ catch (CredentialProviderException ex) when (InteractiveAuthenticator is not nul
 
 `ProfileId` is set to the profile concerned. A failure to write the audit entry does not affect the connection, the same as `RecordHistoryAsync`.
 
-**Diagnostic log**: `Trace.WriteLine("[Cred] …")`, recording only:
+**Diagnostic log**: an `ILogger` with category `Cred` (`AppLog.For("Cred")`; in the diagnostic log it is one line `time [thread] level [Cred] …`), recording only:
 
 - the provider id, the subcommand name (`item get` / `unlock` and so on, **without arguments**), elapsed time, exit code and `CredentialFailure` kind;
 - the first 200 characters of stderr, with e-mail addresses and paths replaced.
