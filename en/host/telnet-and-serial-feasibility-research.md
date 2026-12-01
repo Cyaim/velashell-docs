@@ -5,6 +5,96 @@
 > Purpose: Provide **factual basis and an implementation checklist** for subsequently implementing Telnet and serial session types.
 > All code conclusions are supported by `file:line` evidence. Parts verified online include the version and license. Anything not verified is marked "unverified".
 
+> **2026-08-17 implementation note (Telnet is implemented, as a plugin rather than built in)**
+>
+> The whole "protocol generalization" rework in Section 3 **was not done and is not needed**: Telnet uses the plugin
+> protocol capability added after S3, and the session type stays the existing `ConnectionType.Plugin`, so the four enum
+> clamps in 3.1 and the new `SessionProfile` fields in 3.5 (five hand-written copies) are all avoided. What actually shipped:
+>
+> - The SDK gained a **terminal protocol** capability: `IProtocolTerminal` / `IProtocolTerminalSession`
+>   (byte duplex + Resize), alongside the existing `IProtocolFileSystem`, plus
+>   `ProtocolFeatures.NoCredentials` (hides the user name / password fields).
+> - The host gained an adapter, `PluginTerminalShellStream`: plugin session → `IShellStreamWrapper`,
+>   so the "directly reusable" table in Section 2 **holds in full** (bridge, VT engine, ZModem, session logging, reconnection state machine).
+> - The dispatch points got a single check (is the registry entry a terminal or a file system); each of the two in 3.2 is one line.
+> - Most of the guards in 3.4 were already covered by existing conditions (tunnels already exclude `Plugin`; the task manager and
+>   file panel grey out on `SessionId == Guid.Empty`); the only real change was `RebindFileBrowser` —
+>   it used to keep showing the previous SSH session's file panel on a Telnet tab (exactly the bug recorded in 3.4).
+> - The "local echo" of 3.6 was not built into the terminal layer: the Telnet plugin injects the echo into its own read pipeline,
+>   with zero changes to the host terminal layer.
+> - Implementation: `plugins/VelaShell.Plugin.Telnet` (RFC 854 negotiation / NAWS / TERMINAL-TYPE /
+>   8-bit transparency, no third-party dependencies, consistent with the choice in §4.2).
+>
+> **2026-08-26 implementation note (serial is implemented, also as a plugin)**
+>
+> Serial reuses the same terminal protocol capability and ships as `velashell.serial` (`plugins/VelaShell.Plugin.Serial`
+> in the velashell-plugins repository). The conclusions of Sections 4 and 5 about `System.IO.Ports`, three-platform port
+> enumeration, the `Close()` deadlock and packaging **all hold**, only the code lives in the plugin rather than in the host.
+> The last disabled placeholder tab on the connection page was therefore removed — the host no longer knows any specific protocol.
+>
+> Where it departs from this document's plan, recorded here so nobody goes looking in the old text:
+>
+> - **§3.5 "do not use `Host` to carry `COM3`" is reversed in the plugin form.** That conclusion was written for the built-in
+>   `SessionProfile` + SSH-only `ConnectionInfo`; in plugin protocols `Host` had long been generalized to "where to connect"
+>   (S3 puts the service endpoint there, SQLite the database file). Serial puts the device name in that field, the same move as PuTTY
+>   replacing *Host Name* with *Serial line*, which also lets the recent-connections list and session names show the device.
+>   The cost is that the SDK must be able to turn that field **into a drop-down** — see the next item.
+> - **The SDK added three things (1.5.0)**: `ProtocolFeatures.NoEndpoint` (hides the port field, same meaning as the existing
+>   `WorkspaceFeatures.NoEndpoint`; that bit was finally implemented on the host side too — it had been declared since 1.3.1 and
+>   never read), `ProtocolSettingKind.DynamicChoice` + `IProtocolChoiceSource` (choices fetched when the form opens: USB serial
+>   adapters are **hot-pluggable**, and a list enumerated once at registration is long stale by the time the user plugs one in),
+>   and `AllowsCustomValue` / `HostKind` / `HostChoices` (editable drop-downs: non-standard baud rates such as 250000 (Marlin)
+>   and 76800, and devices the enumeration misses, must still be enterable).
+> - **The "local echo" of §3.6 is still not in the terminal layer**, handled the same way as Telnet: the plugin injects the echo
+>   into its own read pipeline, with zero changes to the host terminal layer.
+> - **Windows friendly names do not use the WMI of §4.1** but SetupAPI (what Device Manager uses): no new dependency,
+>   no COM start-up cost, a few milliseconds. Failing only means no description — the port list itself comes from
+>   `SerialPort.GetPortNames()` and is unaffected.
+> - **The packaging risk of §5.2 is ruled out**: the plugin is a RID-agnostic dynamically loaded project, and the
+>   `runtimes/<rid>/native/` layer of `System.IO.Ports` lands in the plugin output as is (628KB measured), resolved by the host's
+>   `PluginAssemblyLoadContext.LoadUnmanagedDll` through the plugin's own `deps.json`.
+> - **The workaround for the `Close()` deadlock of §5.1 goes further than planned**: reads poll with a 250ms timeout, so
+>   **the close path wakes nothing up** — the reader thread sees the stop flag and closes the port itself. Neither #20362 nor #44952 can be reached.
+> - **"Cannot be verified automatically" (§5.4) still holds**: serial has no loopback. The byte paths (read loop, EOF
+>   normalization, newline state machine, write serialization, control-line actions) are pinned by the `FakeSerialPort` double;
+>   end to end still needs real hardware or `socat` / `com0com`.
+>
+> **2026-12-01 revision note (echo, back-pressure and close paths in both plugins)**
+>
+> A review of both plugins against their implementation fixed a set of problems (velashell-plugins
+> [#195](https://github.com/VelaShell/velashell-plugins/pull/195)). The behaviour changes:
+>
+> - **The local echo of §3.6 no longer sends key bytes back verbatim.** Each plugin carries its own `LocalEchoRenderer` (plugins
+>   ship separately and cannot share assemblies), doing the part of the display that a terminal driver does under ECHO + ICANON:
+>   CR / LF / CR LF are all shown as a new line; backspace erases the previous character on the line, never past the start of
+>   the line, two cells for a wide character; cursor keys and other control sequences, and the remaining C0 control characters,
+>   are not shown. Before, Enter on Telnet only returned to the start of the line (so the server's reply overwrote it) and
+>   backspace (DEL) did nothing on screen; serial echoed a staircase when Enter sent LF. The bytes on the wire are unchanged.
+> - **Telnet negotiation records our own requests as RFC 1143 describes.** The WILL / DO sent in the handshake are marked
+>   "pending": the DO / WILL that come back are acknowledgements and DONT / WONT are refusals, and neither is answered again.
+>   The minimum negotiation set of §4.2 is unchanged; each option just loses a redundant round trip.
+> - **Telnet subnegotiation is bounded.** Only the first 1KB of a payload is kept (the plugin only handles TERMINAL-TYPE SEND);
+>   past 64KB without `IAC SE` it is treated as broken and parsing returns to data — otherwise a device that sends `IAC SB` but
+>   never `IAC SE` would have all later output swallowed as subnegotiation.
+> - **Telnet output has back-pressure.** The channel between the read pump and the terminal engine is capped at about 1MB; when
+>   it is full the pump stops reading the socket, so the pressure reaches the server through the TCP window instead of
+>   everything it sends at network speed piling up in memory.
+> - **§5 Telnet item 3 (the scope of CRLF rewriting) gains an edge case**: a pasted CRLF split across two writes no longer sends
+>   an extra LF (whether the previous write ended with a bare CR is remembered across writes). Serial's outbound newline rewrite
+>   does the same.
+> - **Serial transmit pacing** waits with millisecond precision on a dedicated thread: `Task.Delay` has a granularity of about
+>   15.6ms on Windows, so "1ms per byte" used to become 15ms. Paced writes no longer block the caller's thread; CR LF counts as
+>   one line and waits for the line delay once; closing the session stops it.
+> - **Serial now opens the port in the background, and the open can be cancelled.** `SerialPort.Open` blocks (a Bluetooth COM
+>   port whose device is absent can hang for over ten seconds) and cannot be interrupted: cancelling takes effect at once, and
+>   the plugin closes the port when the late open returns.
+> - **The macOS conclusion of §4.1 port enumeration goes one step further**: the drop-down already lists only `/dev/cu.*`, but a
+>   `/dev/tty.xxx` typed in or stored in an old profile is now opened as the existing `/dev/cu.xxx` (the same hardware) instead
+>   of waiting for carrier forever.
+> - The Telnet and serial (and S3) plugins unsubscribe from `LocaleChanged` on deactivation. They used to subscribe with an
+>   anonymous lambda and never unsubscribe, so the host's event list kept the plugin instance alive and the collectible ALC
+>   could not unload.
+
 ---
 
 ## 1. Conclusion First
