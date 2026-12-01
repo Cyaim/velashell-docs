@@ -454,6 +454,8 @@ Each enabled direction offers `zlib@openssh.com` followed by `none`. Traffic sta
 
 Intermediate jump hosts and independent SFTP profiles use `none`. SOCKS, other forwarded channels and SFTP opened on the terminal connection share its negotiated directions. SSH connection information shows both results.
 
+All channels in one direction share a single compression stream. Because the client uses Huffman-only coding and flushes every packet separately, the compressed length of an upload packet does not depend on data from other channels. The contents of a single packet still affect its length, though. If the connection runs port forwarding, SOCKS or X11 that an untrusted party may inject data into (for example, a browser loading web pages through a forward), and the same connection also carries passwords or other secrets (for example, a sudo password typed by an automation script), keep `Off`, or run the sensitive work on a separate, uncompressed connection. See [the SSH overview, §6.5](spec/00-overview.md) for the reasoning.
+
 `Algorithms` exposes all algorithms actually negotiated for this session (key exchange, host key,
 encryption and integrity for both directions, compression for both directions, whether strict KEX was enabled).
 Showing "what we connected with" on a status bar, or answering "what exactly did this connection negotiate" when troubleshooting,
