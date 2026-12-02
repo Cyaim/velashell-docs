@@ -169,6 +169,16 @@ The download contract is officially published in SDK 2.1.2 on NuGet.org; host ce
 
 Full semantics in [SDK §3.3f](../sdk/sdk-reference.md#33f-conditional-withdrawal-sdk-214).
 
+### 7.6 Terminal command block actions (SDK 2.2.2)
+
+**The contract is officially released in SDK 2.2.2, and the host and PluginHost now support it.**
+
+- **`terminal/blockAction/register`** (plugin → host, `PluginRpc.TerminalBlockActionRegister`, payload `CommandBlockActionRegistration(Id, Title, FailedTitle)`) and **`terminal/blockAction/unregister`** (`CommandRef`): the same shape as `commands/register` — the callback stays in the plugin process and the host keeps only the id and menu text; `Id` must still start with `pluginId.` (the host checks it against the plugin identity bound to this pipe; a mismatch is thrown back to the plugin and nothing stays on either side). Registering the same id again replaces the earlier one; when the plugin process exits or is deactivated the host removes every action it registered.
+- **`terminal/blockAction/invoke`** (host → plugin notification, `PluginRpc.TerminalBlockActionInvoke`, payload `TerminalCommandBlockInvocation`): sent after the user clicks; its fields match `TerminalCommandBlock` one to one, and PluginHost restores the block with `ToBlock()` before handing it to the registered callback. It is a notification, not a request: the host does not wait for the plugin to finish.
+- Handshake `HandshakeResponse.SupportsCommandBlockActions` is false when absent; when it is not advertised PluginHost never sends `register` and throws `NotSupportedException` inside the plugin process.
+
+Full semantics in [SDK §3.3h](../sdk/sdk-reference.md#command-block-actions).
+
 ## 8. Development Plan (This Work Item)
 
 | Task | Description | Dependency | Estimate |
