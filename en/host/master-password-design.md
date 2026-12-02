@@ -3,6 +3,7 @@
 > Date written: 2026-10-25 (draft); rewritten against the implementation on 2026-10-31　　Baseline code: host `feat/master-password` (based on `dev` 0ffdecf3)
 >
 > Status: **implemented (second step)**. The maintainers settled the six decision points of §9 on 2026-10-31 (along the draft's leanings); wherever the text and the implementation differed, the text below follows the implementation.
+> The third step, quick unlock (Windows Hello / Touch ID as an alternative to the master password and the recovery code), was implemented in code on 2026-12-02, see §11; real-device verification and macOS signing are still outstanding.
 >
 > Related: [System-keychain and sudo credential fill feasibility research](system-keychain-and-sudo-credential-fill-feasibility-research.md) (its 2026-10-25 erratum at the top describes how the first step was implemented),
 > [Credential manager integration design](credential-manager-integration-design.md) §5.5 / §5.7 (build points, interactive / non-interactive resolution), [settings-audit](settings-audit.md) R-04,
@@ -51,6 +52,7 @@ DEK (every key in the first step's ring) ──────►  record = kind �
 - The **wrapping** (the value of each keychain entry, or the content of the key file) changes from "32-byte DEK" to the magic `VSMP1` ‖ one or more **records** of 69 bytes each:
   kind (1 byte, `P` = master password, `R` = recovery code) ‖ wrap id (8 bytes, = the first 64 bits of a domain-separated SHA-256(kind ‖ the matching salt)) ‖ nonce (12) ‖ tag (16) ‖ ciphertext (32).
   Normally two (one for the master password, one for the recovery code; one if the code was skipped). While changing the master password there is briefly one more (§7); records whose wrap id does not match the current header are leftovers of that transition, unused when unlocking and removed after a successful unlock.
+  With quick unlock on there is one more record of kind `H` (§11), and the header gains the `quick-unlock*` lines. When parsing, **records of unknown kinds are accepted, kept as they are and not used for unlocking** (since 2026-12-02; earlier versions only know `P` / `R`, see the downgrade note in §11).
 - The entry id is still derived from the DEK and does not change — so the first step's rule "an entry whose content does not match its id is neither used nor touched" protects wrapped entries for free: an older version that does not know `VSMP1` only reports "not found" and creates a new key, never overwriting.
   After unwrapping the key proves itself against the id the same way: a key that unwraps but is not the one the entry is named after (the entry was swapped) is not used.
 - **Windows**: the content of `secret.key` changes from `DPAPI(DEK)` to `DPAPI(VSMP1 ‖ records)`; the same goes for platforms that fell back to a plaintext file (`VSMP1 ‖ records`, where the master password is then the only barrier). Replacing the key file always writes a temporary file, flushes it and renames it over.
@@ -157,6 +159,7 @@ that slot's state is unknown, and changing the others could leave a key that can
 4. Plugin `ISecretsApi` while locked: the host first "waits for an interactive unlock"; cancelling maps to the closest meaning the current SDK can express (`PluginPermissionDeniedException`), never null;
    a separate "locked" contract is written in the SDK (end of §6), not used by the host in this round.
 5. Windows Hello / Touch ID as an unlock method (item 2 of §8 in the [research](system-keychain-and-sudo-credential-fill-feasibility-research.md)): left for a third step, not done.
+   — On 2026-12-02 the third step was implemented as an alternative key (the same shape as the recovery code, not a second factor), see §11.
 6. Argon2id fixed at m = 64 MiB, t = 3, p = 1, not lowered for low-end machines; parameters are stored in the header, and later tuning goes through rehash.
 
 ## 10. Tests
@@ -173,3 +176,75 @@ All run on Windows; the real-device macOS keychain / Linux Secret Service paths 
 - Host: `MasterPasswordConnectFlowTests` (automatic reconnect while locked never prompts, says why and retries exactly once after unlocking; manual reconnect prompts; after a cancel the plaintext in memory is not used; connections without saved secrets are not gated),
   `MasterPasswordAutoLockTests` (no locking by default, the idle timer and its reset on unlock, no locking when the system state cannot be read, reading "not locked" for this session on Windows), `MasterPasswordDialogUiTests` (each dialog mode and the headless chrome spec),
   and two new `NotificationSourcesTests`.
+
+## 11. Third step: quick unlock (Windows Hello / Touch ID, 2026-12-02)
+
+### 11.1 What it is
+
+- **An alternative key, not a second factor.** The wrapping gains one record of kind `H` (0x48), next to the master password and the recovery code: any one of the three unwraps the DEKs. It removes the chore of typing a long passphrase every time; it does not raise resistance to offline guessing
+  (that still rests only on the master password's strength and the Argon2id parameters), nor lower it: the platform's copy cannot be taken out without Windows Hello / Touch ID verification (see 11.2), so someone who only copies the data directory and the keychain entries still cannot unwrap.
+- **The master password record is always there.** When the platform's copy stops working (Windows Hello PIN reset, TPM cleared, fingerprints changed, a new computer, the data directory copied to another platform) it honestly reports "unavailable", and the master password works.
+- Shown only while the master password is on; Linux has none.
+
+### 11.2 The platform's copy
+
+When turning it on the vault creates a random 32-byte `S` and hands it to the platform; `QK = HKDF-SHA256(S, salt = quick-unlock-salt, info = "VelaShell master password quick unlock key v1")`,
+record = `H` ‖ wrap id (= the first 64 bits of a domain-separated SHA-256(`H` ‖ quick-unlock-salt)) ‖ nonce ‖ tag ‖ GCM(QK, DEK), with the same associated data as §3. `S` is 256 random bits, so HKDF rather than Argon2id.
+
+| Platform | How it is kept | When unlocking |
+| --- | --- | --- |
+| Windows | An RSA-2048 private key for the current user in the Microsoft Passport Key Storage Provider (Windows Hello's NGC keys), named `<SID>//VelaShell/QuickUnlock/<id>`; `S` is encrypted with its public key (PKCS#1 v1.5) and the ciphertext (256 bytes) goes into the header's `quick-unlock-blob` | `NCryptDecrypt` makes the system show Windows Hello (face / fingerprint / PIN); the private key stays in the TPM (a TPM 2.0 is required, see below); the owner window goes to the system prompt through the `HWND Handle` property and the explanation through `Use Context` |
+| macOS | `S` is kept as a generic password in the data protection keychain (service `com.velashell.quick-unlock`, account = id) with access control `kSecAccessControlBiometryCurrentSet` and `WhenUnlockedThisDeviceOnly`; no blob in the header | `SecItemCopyMatching` (with `kSecUseOperationPrompt`) makes the system show Touch ID; the access control is enforced by the Secure Enclave |
+
+- **Windows requires a usable TPM 2.0** (`Tbsi_GetDeviceInfo` reports a device of version 2.0; otherwise the settings page states why and does not offer to turn it on). With a TPM, Windows Hello keeps the private key in it and the TPM limits PIN guesses;
+  without one it falls back to a software key, and the PIN can be enumerated offline from a disk image (public tools exist). Guessing the PIN would open `S`, so quick unlock would turn "guess the master password (Argon2id)" into "guess a few PIN digits".
+  There is no way to check each key: the Passport provider's `Impl Type` is "hardware | software" (0x3), and asking a Hello key for `Impl Type` returns `NTE_NOT_SUPPORTED` (measured on a real Windows 11 machine on 2026-12-02),
+  so the check can only be "is there a TPM 2.0"; the rare case of a TPM being present while Hello still uses software (a container created while the TPM was unusable, and the like) is not caught.
+- `BiometryCurrentSet` rather than `UserPresence`: the latter allows falling back to the Mac login password, which would let anyone who knows the login password bypass the master password (§2 exists precisely to cover "the keychain leaks together with the login password"). Adding / removing fingerprints invalidates the item.
+- **The macOS signing prerequisite**: the data protection keychain requires the app to carry a keychain access group entitlement (Developer ID signing + entitlements). Release builds are currently ad-hoc signed (`codesign --sign -` in `release.yml`),
+  and the system answers `errSecMissingEntitlement` (-34018). Availability is checked first with `LAContext canEvaluatePolicy:` (biometrics), then by writing a probe item without access control to the data protection keychain (no prompt);
+  if that fails the settings page states why and does not offer to turn it on.
+- The id (32 lowercase hex characters) and the salt are new each time it is turned on; turning it on again deletes the old system key, and the old record is cleaned up as "wrap id does not match the current header".
+
+### 11.3 Header lines
+
+`quick-unlock=windows-hello|touch-id`, `quick-unlock-salt=` (16 bytes, base64), `quick-unlock-id=`, `quick-unlock-blob=` (Windows only). None are secret.
+**If these lines are broken quick unlock is simply treated as off** (`QuickUnlock = null`) instead of making the whole header unreadable — that would lock out the master password too; the matching `H` record then becomes a leftover and is cleaned up at the next master-password unlock.
+Changing the master password, rehashing and setting a new master password after recovery all carry this registration over (like the recovery salt), so quick unlock keeps working.
+
+### 11.4 Flows
+
+- **Turning on** (Settings → General → Privacy & Security → **Quick unlock** → **Turn on**, entering the current master password): check the master password (unwrap every wrapping, the same `CollectWithPassword` as changing; a new way in should be opened by someone who knows the master password)
+  → register `S` with the platform → **read it back and compare byte for byte** (the same rule as "write new, read back and compare" for storage; this is why the system asks the user to verify once or twice while setting it up) → the same three steps as changing:
+  ① add the `H` record to every slot (first dropping leftovers whose wrap id does not match the current header, so as not to hit the eight-record cap; a key stored in plain gets its master password record at the same time) ② swap the header atomically ③ remove the old registration's record.
+  If ① or ② fails the original bytes are written back and the just-registered system key is deleted. Cancel → `Canceled`; platform unavailable → `QuickUnlockUnavailable` (with the reason); nothing changes.
+- **Unlocking**: as soon as the unlock dialog opens it starts one system verification; if cancelled the dialog stays, where **Unlock with Windows Hello / Touch ID** tries again, or the master password can be typed. Cancelling, a missing platform copy and bytes that do not unwrap **never count as a wrong try**,
+  and quick unlock is **not held back by the back-off after wrong master passwords** (that guards against trying passwords one by one; the platform has its own attempt limits). Like the recovery code it skips the post-unlock cleanup (a key stored in plain needs the master password's KEK to be wrapped),
+  but it does not ask for a new master password either. If the kind does not match this platform (a Touch ID registration on Windows), the system is not asked and it reports unavailable straight away.
+- **Turning off**: first write a header without the registration (from that moment the `H` record is a leftover), then try to remove that record from every slot and delete the system key; whatever cannot be removed is cleaned at the next master-password unlock.
+  It only removes a way in, so it **needs no master password and works while locked** (removing a record is only rewriting bytes; nothing has to be unwrapped).
+- **Turning the master password off** also deletes the system key (the header and wrapping disappear anyway); **forgetting the master password** does not (like the keychain entries it is left untouched, so renaming the files back also restores quick unlock).
+- Audit: `master-password-quick-unlock-enabled` (detail is the kind) / `-disabled`.
+
+### 11.5 Compatibility
+
+- From this version on, unknown kinds in a wrapping are accepted and kept as they are (only not used to unlock), so adding another kind of key later will not make this version treat the whole wrapping as "not a wrapping".
+- Downgrading to a version before 2026-12-02: older versions only know `P` / `R`, treat a wrapping containing `H` as "not a wrapping" and take the downgrade path of §8 (no overwrite, a new key, no data lost). Turning quick unlock off in Settings before downgrading avoids this.
+
+### 11.6 Evaluated and not done
+
+- **Encrypting the data itself with the TPM / Secure Enclave**: one TPM RSA operation takes tens to hundreds of milliseconds and accepts only tiny inputs, and the Secure Enclave offers no interface for AES over data;
+  the data has to be decrypted into memory in the end anyway, so having the security chip encrypt it would not make it any safer once decrypted. What the security chip should hold is a key that cannot be taken away — which is exactly the shape of quick unlock.
+- **Binding the master password to the TPM / Secure Enclave (against offline guessing)**: someone who copies the data directory could indeed no longer guess the master password offline, but an offline attack already has to get past DPAPI (Windows) or the system keychain first;
+  the cost is that clearing the TPM, replacing the motherboard or updating firmware breaks the master password record and leaves only the recovery code (which could then no longer be skipped), the TPM's anti-hammering lockout also locks out the user, and the three platforms differ, with Linux needing a new dependency. Not done.
+- **Switching Touch ID to a Secure Enclave P-256 private key + ECIES wrapping** (the same shape as Windows): every Mac with Touch ID has a Secure Enclave; data protection keychain items are already encrypted with class keys it holds,
+  and the biometric access control is evaluated inside it; after verification both approaches hand the plaintext back to the process, and they differ only when the keychain's access control is bypassed, which already means crossing a system boundary. Not done.
+
+### 11.7 Tests
+
+`MasterPasswordQuickUnlockTests` (fake platform): after turning it on the next start unlocks with quick unlock, and the master password and recovery code still work; a wrong master password registers nothing; cancelling during read-back leaves nothing behind; an unavailable platform says why; a failure halfway writes the original back and deletes the registration;
+turning it on again replaces the old registration; it keeps working after changing the master password and after setting a new one following recovery; turning the master password off deletes the system key; cancelling does not count as a wrong try and the master-password back-off does not block quick unlock; a missing system key / different bytes report unavailable, do not count, and the master password still works;
+a kind mismatch never asks the system; turning off while locked and with unwritable entries still swaps the header, and leftovers are cleaned at the next master-password unlock; the header round trip, broken quick-unlock lines not affecting the master password, and the wrapping keeping unknown kinds.
+`MasterPasswordDialogUiTests` gains 4 cases (back to the master password after a cancel, the unavailable message, the enabling step asks for the current master password, the unlock dialog starts one verification when it opens).
+`WindowsHelloQuickUnlockTests` calls the real TPM check and availability check on Windows (no prompt; without a TPM it must report unavailable and give the reason).
+⚠️ The real Windows Hello and Touch ID paths (the NCrypt / Security.framework / LocalAuthentication P/Invoke) are only compiled, not verified on real devices; macOS also needs the signing issue (11.2) solved first.
