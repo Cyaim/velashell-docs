@@ -767,3 +767,18 @@ SSH 库早已实现主机证书与 `@cert-authority`([03-key-exchange.md](../ssh
 - **随设置同步**:三项都在 `TerminalBehavior` 里,随「终端」分类导出 / 导入与云同步。本机路径换台机器可能不存在,这正是回退主目录的另一个用途。
 - **入口**(按设计稿取方案 A + B + D,见 [交互与界面规格](交互与界面规格.md)):标签栏「+」旁的「▾」菜单(新建远程连接 + 各本地 shell,「默认」标记跟「默认本地 Shell」走)、空工作区的「打开本地终端(默认 shell)」与其余 shell 小按钮、双栏文件标签本地栏右键「在此处打开本地终端」。三处都以「默认本地 Shell」解析默认项;本地栏右键传显式目录,压过「启动目录」。
 - **没做的**:按 WSL 发行版分别配置目录、把本地 shell 存成资源管理器里的连接(方案 C)没做;「打开默认本地终端」没有出厂快捷键,可在快捷键页自行绑定的范围以命令面板为准。
+
+### 2026-12-02 第二十五批(本地终端:以管理员身份运行)
+
+Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11 `sudo` 那样整机打开。实现是每个管理员标签一个经 UAC 提权的宿主进程(`VelaShell.ElevatedPty`),主程序与其它标签保持普通权限;原理见宿主仓库 `src/VelaShell.ElevatedPty/README.md`。这一批在「设置 → 终端 → 本地终端」加一个开关。
+
+| 设置项 | 默认 | 取值 | 说明 |
+| --- | --- | --- | --- |
+| 提供「以管理员身份运行」入口 | 开 | 开 / 关(`TerminalBehavior.ShowElevatedLocalShells`) | 关掉后「▾」菜单的「以管理员身份打开」一节、本地栏右键里的管理员项、命令面板的 `local.<id>.admin` 都不出现。只在本机真能提权时显示这一行 |
+
+- **消费者**:`MainWindowViewModel.ApplyShellPreferences` → `ShowElevatedLocalShells` / `VisibleElevatedLocalShellMenuItems`,并按它登记或撤下 `local.<id>.admin` 命令;设置保存后立即生效,不用重启。
+- **不显示这一行的情况**(`ElevatedShellSupport.GetAvailability()` 不是 `Available`,或者没有可信位置里的 PowerShell / CMD):非 Windows;VelaShell 本身已是管理员;宿主 exe 缺失;组策略禁用。
+- **组策略不是设置项**:`HKLM\SOFTWARE\Policies\VelaShell` 或 `HKCU\SOFTWARE\Policies\VelaShell` 下 DWORD `DisableElevatedLocalShell` ≠ 0 时,入口与这个开关一起消失。它不进设置导出,也不随云同步 —— 企业禁用不能被用户的一份导入文件翻回来。
+- **默认开**:每个管理员标签都要在 UAC 上逐次确认,入口本身不提权;默认本地 Shell 只从普通 shell 里挑,「+」与快捷键永远不会弹 UAC。
+- **随设置同步**:在 `TerminalBehavior` 里,随「终端」分类导出 / 导入与云同步。
+- **没做的**:管理员版本的 WSL / Git Bash(WSL 的提权语义在发行版内部,Git Bash 不在可信位置);管理员 shell 的启动参数(如 `-NoProfile`)可配置。
