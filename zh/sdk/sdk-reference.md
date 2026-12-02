@@ -93,7 +93,7 @@ DTO 与不透明 id),所以同一份插件源码在 `inProcess` 与 `isolated` �
 | `RemoteExec` (`IRemoteExecApi`)     | `RunAsync`(整段结果)/ `StreamAsync`(按行回调)                                    | 独立通道,**不进用户终端**                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `RemoteTunnel` (`IRemoteTunnelApi`) | `OpenUnixSocketAsync` / `OpenTcpAsync`                                           | 到远端端点的**裸字节双工流**(Docker Engine API、tar 流这类二进制协议)。仅 `inProcess`                                                                                                                                                                                                                                                                                                                                                       |
 | `Network` (`INetworkApi`)           | `ConnectTcpAsync` → `HostTcpConnection`                                          | 按**宿主代理设置**(none / system / http / socks5)建立出站 TCP;插件拿到已连通的流,看不到代理地址与凭据。插件的裸 TCP 一律经它。仅 `inProcess`。SDK 2.2.0 |
-| `Terminal` (`ITerminalApi`)         | `GetOutputAsync` / `SearchOutputAsync` / `WriteAsync`                            | 读取/搜索会话输出;**回写输入需要用户授权**(管理页可撤销)                                                                                                                                                                                                                                                                                                                                                                                    |
+| `Terminal` (`ITerminalApi`)         | `GetOutputAsync` / `SearchOutputAsync` / `WriteAsync`;`SupportsCommandBlockActions` / `RegisterCommandBlockAction`(§3.3h) | 读取/搜索会话输出;**回写输入需要用户授权**(管理页可撤销)                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### 3.3a sudo 专用执行（SDK 2.1.0）
 
@@ -214,6 +214,21 @@ SDK 2.1.9 新增的下载 `ApprovalContext` 与 MCP 自动批准例外见 [§3.3
 配置与接入行为见 [协作接入 §2.3c](../plugins/协作接入.md#mcp-transfer-auto-approval)：两个开关默认关闭，自动批准包括调用方明确请求的覆盖，但不改变默认 `Overwrite=false`、路径校验、服务器范围、任务归属、取消或撤权。它也不启用当前不支持的断点恢复。
 
 `apiLevel`、方法与 RPC 请求的构造签名不变。宿主 src/tests 的 `Directory.Packages.props`、AI 插件的显式 SDK 引用及 `minSdkVersion` 已统一更新到正式 2.1.9；不使用临时包或跨仓库项目引用。新插件须声明包含这些新类型的最低 SDK 版本，不能假定旧 SDK 程序集能加载它们。
+
+<a id="command-block-actions"></a>
+
+### 3.3h 终端命令块动作（SDK 2.2.2）
+
+**契约已随 SDK 2.2.2 正式发布，VelaShell 宿主（进程内与隔离模式）与 AI 助手已接入。** 用到它的插件要声明 `minSdkVersion: 2.2.2`。只增不改，`apiLevel` 不变。
+
+插件往终端侧栏的 OSC 133 命令块右键菜单里登记一项；用户右键一条命令块、点了它，宿主把那一块的快照交给插件。第一个用户是 AI 助手的「交给 AI 分析」（[交互规格 §5.2.2](../host/交互与界面规格.md)）。插件激活着时这一项才在菜单里；管理员身份的本地终端上宿主不列任何插件动作（插件本来就读不到那种标签）。
+
+- `ITerminalApi.SupportsCommandBlockActions` 默认 `false`；不支持时 `RegisterCommandBlockAction` 抛 `NotSupportedException`。
+- `RegisterCommandBlockAction(CommandBlockActionDescriptor)` 返回 `IDisposable`，释放即撤下，插件停用时宿主一并撤下；同 id 再登记替换前一份（语言切换时改文字）。`Id` 必须以 `插件id.` 开头，否则抛 `ArgumentException`。`Title` 是菜单文字，`FailedTitle`（可选）在块已知失败时替换它。`ExecuteAsync(TerminalCommandBlock, CancellationToken)` 在后台线程调用，异常记入插件日志。
+- 菜单里排在宿主自己的「复制这条命令」「重跑」之后。宿主把它灰掉的情形：这条命令还在跑；命令里夹着屏幕上看不见的字（多半是输出里伪造的块）；切不出命令也没有输出。切不出命令但有输出时照样能点，`Command` 为 `null`。
+- `TerminalCommandBlock(SessionId, Command, Output, ExitCode)` 加 init 属性 `OmittedLines`、`HadHiddenText`、`WorkingDirectory`、`Host` 与只读的 `Failed`（退出码非 0；`null` 是未知，不算失败也不算成功）。快照在菜单弹出那一刻切好；插件只拿得到用户点过的那一块，不能自己枚举命令块。`Output` 只留块尾若干行（上限由宿主定，丢掉的行数在 `OmittedLines`），控制字符与 SGR 8 隐藏的字已经剔掉 —— 隐藏的字是往下游（比如模型）夹带指令的通道，剔过就置 `HadHiddenText`。`Host` 只作展示（`用户@主机[:端口]` 或 `local: shell 名`），不要拿它去连接。
+- 隔离进程：插件 → 宿主 `terminal/blockAction/register`（载荷 `CommandBlockActionRegistration(Id, Title, FailedTitle)`）与 `terminal/blockAction/unregister`（`CommandRef`），回调留在插件进程；用户点了之后宿主 → 插件通知 `terminal/blockAction/invoke`（`TerminalCommandBlockInvocation`，字段与快照一一对应，`From` / `ToBlock` 互转）；握手 `HandshakeResponse.SupportsCommandBlockActions`，见 [IPC §7.6](../plugins/05-ipc-protocol.md)。
+- 测试替身：`FakeTerminal.SupportsCommandBlockActions`（默认 `true`，`CommandBlockActionsSupported = false` 模拟旧宿主）、`BlockActions`、`ClickCommandBlockActionAsync(actionId, block)` 模拟一次点击。
 
 ### 3.4 界面与扩展点
 
@@ -391,6 +406,7 @@ if (ctx.Ui.SupportsNotifications)
 | **2.1.5** | 工作台变体图标与连接框自定义分页：`WorkspaceVariant.Icon`（类型选择卡片图标，`null` 回落描述符 `Icon`）、`WorkspaceDescriptor.Pages`、`ProtocolSettingPage(Key, Label)`、`ProtocolSettingField.Page`（优先于 `IsAdvanced`；键不在 `Pages` 里按 `null`；与 `VisibleWhen` 为「与」）。语义见[开发指南 §5.14.1](../templates/dev-guide.md)。只增不改，`apiLevel` 不变。 | 用到就要（`2.1.5`） |
 | **2.1.7** | `ProtocolSettingGroup(Key, Label)` 与可选 `ProtocolSettingField.SelectionGroup`：同页 Boolean 字段的分组复选树；只影响呈现，不改变设置键值。空白键及非 Boolean 字段回落原编辑器。详见[开发指南 §5.14.1](../templates/dev-guide.md)。已正式发布，`apiLevel` 不变；2.1.6 包不包含此契约。 | 用到就要（`2.1.7`）；宿主、插件包引用已升级，RDP 清单的 `minSdkVersion` 已同步为 2.1.7。 |
 | **2.2.0** | 出站网络能力 `INetworkApi`(`ctx.Network`):`ConnectTcpAsync` 按宿主代理设置替插件建立 TCP,返回 `HostTcpConnection`(`Stream` / `ViaProxy` / 直连时的 `RemoteEndPoint`);选项 `TcpConnectOptions`(建立超时、`NoDelay`、keep-alive);代理不成立或握手失败抛 `NetworkProxyException`(`IOException`);测试替身 `FakeNetwork`。仅 `inProcess`。见[开发指南 §5.15](../templates/dev-guide.md)。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.0`);RDP、Telnet 插件已声明 |
+| **2.2.2** | 终端命令块动作:`ITerminalApi.SupportsCommandBlockActions` / `RegisterCommandBlockAction`、`CommandBlockActionDescriptor`(含 `FailedTitle`)、`TerminalCommandBlock`;RPC `terminal/blockAction/register` / `unregister` / `invoke`、`CommandBlockActionRegistration` / `TerminalCommandBlockInvocation`、握手 `SupportsCommandBlockActions`;测试替身 `FakeTerminal.ClickCommandBlockActionAsync`(§3.3h)。已正式发布,宿主与 AI 助手已接入。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.2`);AI 清单已声明 |
 
 ### 2.0 迁移
 

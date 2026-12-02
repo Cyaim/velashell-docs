@@ -130,6 +130,7 @@ exported settings.
 | Toggle Explorer Sidebar | `view.sidebar` | `Ctrl+B` |
 | Toggle File Browser | `tools.files` | `Ctrl+Shift+F` |
 | Tunnel Manager | `tools.tunnel` | `Ctrl+Shift+T` |
+| Command History | `tools.history` | `Ctrl+Shift+H` |
 | Toggle line number &amp; time gutter | `terminal.linegutter` | `Ctrl+Shift+L` |
 | Search Terminal Content (only while a terminal tab has focus) | `search.terminal` | `Ctrl+F` |
 | Clear Screen | `edit.clear` | `Ctrl+Shift+K` |
@@ -175,6 +176,7 @@ exported settings.
 | Toggle Explorer Sidebar | `Ctrl+B` | — |
 | Toggle File Browser | `Ctrl+Shift+F` | — |
 | Tunnel Manager | `Ctrl+Shift+T` | — |
+| Command History | `Ctrl+Shift+H` | — |
 | Toggle line number &amp; time gutter | `Ctrl+Shift+L` | — |
 
 ### Terminal

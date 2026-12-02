@@ -201,6 +201,16 @@ SDK 契约、严格发送/半帧失败回归，以及正式 SDK 2.1.0 装配后�
 
 完整语义见 [SDK §3.3f](../sdk/sdk-reference.md#33f-条件撤回sdk-214)。
 
+### 7.6 终端命令块动作（SDK 2.2.2）
+
+**契约已随 SDK 2.2.2 正式发布，宿主与 PluginHost 已接上。**
+
+- **`terminal/blockAction/register`**（插件 → 宿主，`PluginRpc.TerminalBlockActionRegister`，载荷 `CommandBlockActionRegistration(Id, Title, FailedTitle)`）与 **`terminal/blockAction/unregister`**（`CommandRef`）：与 `commands/register` 同一形状 —— 回调留在插件进程，宿主只记 id 与菜单文字；`Id` 照样要以 `插件id.` 开头（宿主按这条管道绑定的插件身份核对，不符抛回插件，两边都不留）。同 id 再登记替换前一份；插件进程退出或被停用时宿主撤下它登记的全部动作。
+- **`terminal/blockAction/invoke`**（宿主 → 插件通知，`PluginRpc.TerminalBlockActionInvoke`，载荷 `TerminalCommandBlockInvocation`）：用户点了之后发，字段与 `TerminalCommandBlock` 一一对应，PluginHost 用 `ToBlock()` 还原后交给登记时的回调。是通知不是请求：宿主不等插件处理完。
+- 握手 `HandshakeResponse.SupportsCommandBlockActions` 缺席时为 false；没宣告时 PluginHost 不发 `register`，在插件进程里直接抛 `NotSupportedException`。
+
+完整语义见 [SDK §3.3h](../sdk/sdk-reference.md#command-block-actions)。
+
 ## 8. 开发计划(本分项)
 
 | 任务 | 说明 | 依赖 | 估算 |
