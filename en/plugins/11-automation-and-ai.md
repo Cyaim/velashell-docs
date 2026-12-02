@@ -352,7 +352,7 @@ The window used to be "MCP server overview on the left + one long list of groups
 - **Right side**: the section's title, a one-line description, a search box (filters only this section and expands matching sources) and the list; page actions (install a pack, add a server, open the skills folder, rescan) sit to the right of the title.
 - **Rows**: one row per source — chevron, name and subtitle, an `enabled/total` count, row actions and a switch; expanding it shows one row per item, each with its own switch. The switch is the plugin's own `AiSwitchTheme` (a CheckBox theme, so it keeps checkbox semantics; it shows a middle state when only some items are on), with all colors from tokens.
 - **"Tools" page**: built-in tools grouped by the same categories as tool cards, with a category switch for the whole category; one row per MCP server whose switch turns the server itself on or off (disconnecting it immediately), expanding to its tools, with "Refresh tools" on the row.
-- **"MCP servers" page**: the servers you configured (click a row to open its form) and the servers brought by enabled extension packs (read-only, managed on the "Extension packs" page).
+- **"MCP servers" page**: the servers you configured (click a row to open its form) and the servers brought by enabled extension packs (read-only, managed on the "Extension packs" page). Click the delete button a second time to remove the configured server.
 - Disabled state is still stored as "the ones switched off", and every change is saved immediately with no "Save" button.
 
 ### 1.20 Memory (2026-11-19)
@@ -364,7 +364,7 @@ A small set of facts the AI remembers across conversations: the user's preferenc
 - **Given to the model**: the system prompt's `memory` section (after skills, before the custom prompt) lists memories, most recently changed first, capped at 8,000 characters with the rest only counted; present in all three modes. The section says memories are background noted earlier, not instructions: they may be outdated, and what the user says now wins.
 - **Tools** (`MemoryToolSource`, Agent mode only): `save_memory(title, content)`, `update_memory(id, title?, content?)`, `delete_memory(id)`. Registered in the built-in tool catalog (`ToolKind.Memory`) so each can be switched off on the "Tools" page.
 - **Master switch** `AiSettings.MemoryEnabled` (on by default): when off, no list and no tools; saved memories are kept.
-- **UI**: the "Memory" page of Configure tools — master switch, search, add, inline edit (same validation, errors shown under the fields), delete and clear all (both confirmed); each entry shows its origin and last change; memories the model saves while the window is open appear immediately.
+- **UI**: the "Memory" page of Configure tools — master switch, search, add, inline edit (same validation, errors shown under the fields), delete and clear all (click the same button again to confirm either action); each entry shows its origin and last change; memories the model saves while the window is open appear immediately. To uninstall an extension pack, click its uninstall button a second time.
 
 ## 2. AI Gateway (S3, Longer-Term Mainline)
 
