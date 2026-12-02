@@ -875,3 +875,18 @@ Local terminals used to start with `%USERPROFILE%` as `lpCurrentDirectory`, with
 - **Synced with settings**: all three live in `TerminalBehavior` and follow the "Terminal" category for export / import and cloud sync. A local path may not exist on another machine, which is the other reason for the fallback to home.
 - **Entry points** (options A + B + D from the design mock-up, see [Interaction and UI specs](interaction-and-ui-specs.md)): a ▾ menu next to each tab bar's + (new remote connection plus each local shell, with the **Default** tag following "Default local shell"), **Open local terminal (default shell)** and small buttons for the other shells on the empty workspace, and **Open local terminal here** in a dual file tab's local pane. All three resolve the default through "Default local shell"; the local pane passes an explicit folder that wins over "Startup directory".
 - **Not done**: per-distro WSL directories and saving local shells as connections in the explorer (option C); "Open default local terminal" has no factory shortcut.
+
+### 2026-12-02 Twenty-fifth batch (local terminal: run as administrator)
+
+Issue #854 asks for administrator local terminals for CMD / PowerShell without turning elevation on machine-wide the way Windows 11 `sudo` does. Each administrator tab gets its own host process elevated through UAC (`VelaShell.ElevatedPty`); VelaShell itself and the other tabs keep normal rights. How it works: `src/VelaShell.ElevatedPty/README.md` in the host repository. This batch adds one switch under Settings → Terminal → Local terminal.
+
+| Setting | Default | Values | Notes |
+| --- | --- | --- | --- |
+| Offer "Run as administrator" | On | On / Off (`TerminalBehavior.ShowElevatedLocalShells`) | When off, the ▾ menu's **Open as administrator** section, the administrator entries in the local pane's submenu, and the Command Palette's `local.<id>.admin` commands disappear. The row is shown only when this machine can actually elevate |
+
+- **Consumer**: `MainWindowViewModel.ApplyShellPreferences` → `ShowElevatedLocalShells` / `VisibleElevatedLocalShellMenuItems`, which also registers or removes the `local.<id>.admin` commands; it takes effect as soon as settings are saved, with no restart.
+- **When the row is hidden** (`ElevatedShellSupport.GetAvailability()` is not `Available`, or no PowerShell / CMD sits in a trusted location): not Windows; VelaShell itself runs as administrator; the host exe is missing; group policy disables it.
+- **Group policy is not a setting**: a DWORD `DisableElevatedLocalShell` ≠ 0 under `HKLM\SOFTWARE\Policies\VelaShell` or `HKCU\SOFTWARE\Policies\VelaShell` removes the entries together with this switch. It is not part of settings export and does not cloud-sync, so a user's import file cannot undo an organization's choice.
+- **On by default**: every administrator tab still needs its own UAC approval, and the entries do not elevate anything by themselves; the default local shell is picked only from the ordinary shells, so `+` and shortcuts never bring up UAC.
+- **Synced with settings**: it lives in `TerminalBehavior` and follows the "Terminal" category for export / import and cloud sync.
+- **Not done**: administrator versions of WSL / Git Bash (WSL's elevation lives inside the distro; Git Bash is not in a trusted location); configurable launch arguments for administrator shells (such as `-NoProfile`).
