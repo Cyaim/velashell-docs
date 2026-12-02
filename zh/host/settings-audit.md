@@ -749,3 +749,21 @@ SSH 库早已实现主机证书与 `@cert-authority`([03-key-exchange.md](../ssh
 - **触发器的口径**(`Terminal/Semantics/OutputTriggerScanner`):只对远端输出;只看主屏光标所在的逻辑行,带 OSC 133 提示符标记的不答(2026-10-31 起);自上次回车以来本地有过输入就不答;命中后等对端安静 300 ms;同一行只答一次;冷却推迟不丢、每分钟上限到了暂停一分钟;
   默认不进同步输入频道。细则见交互规格 §5.2.3。
 - **不做的**:录制与日志的遮盖(第十四批)接这张表、让用户加自己的遮盖规则 —— 留在 `feature-plan.md`;多步 expect 对话、变量、按标签 / 标记划作用范围都没做。
+
+### 2026-12-02 第二十四批(本地终端:默认 Shell、启动目录与入口)
+
+本地终端此前一律以 `%USERPROFILE%` 作 `lpCurrentDirectory` 启动,没有配置入口;Git Bash 的 `/etc/profile` 会把它 `cd` 回 `$HOME`,WSL 不带 `--cd` 时继承 Windows 目录落进 `/mnt/c/…`(父目录是 System32 时就是 `/mnt/c/Windows/System32`)。这一批在「设置 → 终端」加「本地终端」一节,只在探测到本地 shell(即 Windows)时显示。
+
+| 设置 | 默认 | 取值 | 备注 |
+| --- | --- | --- | --- |
+| 默认本地 Shell | 自动 | 空 / `pwsh` / `powershell` / `cmd` / `wsl` / `gitbash`(`TerminalBehavior.DefaultLocalShellId`) | 命令面板「打开默认本地终端」用它;本机没装所选项(如从别的机器同步来)时取第一个探测到的,设置页显示为「自动」但不改写配置 |
+| 启动目录 | 空(= 用户主目录) | 绝对路径 / `~` / `~/…` / 相对路径(按主目录)/ `%变量%`(`TerminalBehavior.LocalShellStartupDirectory`) | 作用于 PowerShell 7、Windows PowerShell、CMD、Git Bash;旁边有「浏览」;目录不存在时回退主目录并弹提示,不再因 Win32 267 打不开 |
+| WSL 启动目录 | 空(= 发行版家目录 `~`) | `~` / `~/…` / `/…` / Windows 绝对路径(`TerminalBehavior.WslStartupDirectory`) | 只在装了 WSL 时显示;与上一项分开,因为两边文件系统不同,Linux 家目录(ext4)比 `/mnt/c` 快得多 |
+| 标签栏 + 按钮 | 新建连接 | `connection` / `localShell`(`TerminalBehavior.TabPlusAction`,未知值按 `connection`) | 只改「+」本身;旁边的「▾」不论怎么设都列出全部本地 shell。设成打开默认本地终端时「+」的悬停提示写明开哪个 shell。默认保持新建连接,老用户的肌肉记忆不变 |
+- **消费者**:`LocalShellCatalog.BuildLaunchPlan` → `MainWindowViewModel.AttachLocalShellAsync` → `ConPtyShellStream.Start`,每次打开 / 重开本地标签时读当前设置,保存后下一个标签即生效。「在此处打开本地终端」一类入口传的显式目录压过设置(`TerminalTabViewModel.LocalShellWorkingDirectoryOverride`)。
+- **各 shell 怎么保证目录**:`lpCurrentDirectory` 一律传解析后的目录;pwsh 另加 `-WorkingDirectory`;Git Bash 在子进程环境块里注入 `CHERE_INVOKING=1`(`CREATE_UNICODE_ENVIRONMENT`,其余环境变量原样继承)。
+  WSL:`wsl.exe --cd` 只认恰好 `~`、`/` 开头的 Linux 路径与 Windows 绝对路径,且目标不存在时直接报错退出 —— 所以留空 / `~` 走 `--cd ~`,Windows 目录存在时 `--cd "<目录>"`、不存在回退 `--cd ~` 并提示,
+  Linux 路径(`/…`、`~/…`)走 `--cd ~ -e sh -c "cd -- <路径>; exec \"${SHELL:-/bin/sh}\" -l"`,目录不存在时 sh 打一行错误、终端照样停在家目录可用。路径按 sh 单引号字面量转义。
+- **随设置同步**:三项都在 `TerminalBehavior` 里,随「终端」分类导出 / 导入与云同步。本机路径换台机器可能不存在,这正是回退主目录的另一个用途。
+- **入口**(按设计稿取方案 A + B + D,见 [交互与界面规格](交互与界面规格.md)):标签栏「+」旁的「▾」菜单(新建远程连接 + 各本地 shell,「默认」标记跟「默认本地 Shell」走)、空工作区的「打开本地终端(默认 shell)」与其余 shell 小按钮、双栏文件标签本地栏右键「在此处打开本地终端」。三处都以「默认本地 Shell」解析默认项;本地栏右键传显式目录,压过「启动目录」。
+- **没做的**:按 WSL 发行版分别配置目录、把本地 shell 存成资源管理器里的连接(方案 C)没做;「打开默认本地终端」没有出厂快捷键,可在快捷键页自行绑定的范围以命令面板为准。
