@@ -245,6 +245,16 @@ check runs; if a newer version exists, a message is posted that lands on the Abo
   and the crash notice go first instead of waiting behind it.
 - **Store (MSIX) builds skip it entirely**: the install directory is read-only and updates are managed
   by the Microsoft Store. About can display notes but cannot download/install an update, so no “go to About to update” reminder is posted.
+- **Windows exe installers (since 1.9.6) use the in-app updater as usual**: every release also carries three exe files — `VelaShell-<version>-win-x64-setup.exe` /
+  `-win-arm64-setup.exe` (offline installers with the same content as that version's zip) and `VelaShell-<version>-online-setup.exe` (an online installer that downloads
+  this version's zip for the machine's native architecture, checking the sha256 in this version's `latest.json`). They are for people to download and install and are
+  **not listed in `latest.json`**; the in-app updater still only uses the zip.
+  The installers default to `\VelaShell` on the fixed drive with the most free space (not Program Files), which ordinary users can write to,
+  so an installed copy updates in place just like the portable build; if the user picks a directory they cannot write to (such as Program Files),
+  the writability probe downgrades About to “please download manually”, the same as any read-only directory.
+  An in-app update does not go through the installer, so the version registered in “Programs and Features” stays at the installed version; uninstalling still removes the whole installation directory.
+  The installer scripts live in [VelaShell/velashell-installer](https://github.com/VelaShell/velashell-installer) and are checked out and built by the host's `release.yml` at release time;
+  if that packaging step fails the release still goes out, just without the three exe files.
 
 > This fixed something along the way: `General.CheckUpdatesOnStartup` previously had no consumer
 > anywhere in the repository (settings audit R-01 judged it "the update service is not wired up" and
