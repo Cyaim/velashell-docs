@@ -890,3 +890,11 @@ Issue #854 asks for administrator local terminals for CMD / PowerShell without t
 - **On by default**: every administrator tab still needs its own UAC approval, and the entries do not elevate anything by themselves; the default local shell is picked only from the ordinary shells, so `+` and shortcuts never bring up UAC.
 - **Synced with settings**: it lives in `TerminalBehavior` and follows the "Terminal" category for export / import and cloud sync.
 - **Not done**: administrator versions of WSL / Git Bash (WSL's elevation lives inside the distro; Git Bash is not in a trusted location); configurable launch arguments for administrator shells (such as `-NoProfile`).
+
+### 2026-12-03 Tab priority for ghost completion
+
+| Setting | Default | Consumer and behavior |
+| --- | --- | --- |
+| Tab prioritizes ghost completion | Off | `TerminalBehavior.TabPrioritizesGhostCompletion`; TerminalSettingsPage → TerminalSettingsApplier → terminal-tab key handling. With candidates available, Tab / Shift+Tab cycle and Enter inserts. Otherwise Tab is sent natively. Preview/save apply to existing terminals, cancel rolls back, and the option persists and syncs with the terminal category. |
+
+Directory suggestions independently query the current session filesystem on demand and cache one snapshot for about five seconds. Hiding the file pane stops pane refreshes but does not prevent the read-only completion query requested by typing `cd `. Unknown cwd or unavailable sources fall back to history and native completion. Alt+Enter is a history-only entry point.

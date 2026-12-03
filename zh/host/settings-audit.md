@@ -782,3 +782,11 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 - **默认开**:每个管理员标签都要在 UAC 上逐次确认,入口本身不提权;默认本地 Shell 只从普通 shell 里挑,「+」与快捷键永远不会弹 UAC。
 - **随设置同步**:在 `TerminalBehavior` 里,随「终端」分类导出 / 导入与云同步。
 - **没做的**:管理员版本的 WSL / Git Bash(WSL 的提权语义在发行版内部,Git Bash 不在可信位置);管理员 shell 的启动参数(如 `-NoProfile`)可配置。
+
+### 2026-12-03 幽灵补全的 Tab 优先
+
+| 设置 | 默认 | 消费与行为 |
+| --- | --- | --- |
+| Tab优先幽灵补全 | 关 | `TerminalBehavior.TabPrioritizesGhostCompletion`；TerminalSettingsPage → TerminalSettingsApplier → 终端标签页按键处理。开且有候选时 Tab / Shift+Tab 循环选择、Enter 填入；关或无候选时 Tab 原生发送。预览/保存对已有终端生效，取消回滚，随终端分类持久化与同步。 |
+
+目录候选独立按需使用当前会话文件系统，缓存一份快照约 5 秒；文件面板隐藏不触发面板刷新，但不禁止用户键入 `cd ` 时的只读补全查询。当前目录未知或来源不可用时回退历史和原生补全。Alt+Enter 为纯命令历史入口。
