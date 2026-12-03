@@ -124,9 +124,9 @@ so out-of-range columns use the default background. This is the hottest and most
 `SshTerminalBridge.ReadLoopAsync` does `new byte[bytesRead]` + `Array.Copy` (:243) on every read. Changing it to `ArrayPool` would indeed eliminate this Gen0 churn, but **it saves GC time, not resident memory** — these blocks are consumed by the next frame's `FlushPending` and never survive to Gen2. With only 23MB in the managed heap overall, ranking it after the GPU toggle and scrollback is the correct priority. If implemented, note that `DataReceived` subscribers (session logging/recording)
 receive the same array, so it must be confirmed that nobody still holds it before returning it to the pool.
 
-# 2026-12-03:Cross-module performance review for 0.0.2-dev
+# 2026-12-03:Cross-module performance review (joesdu/VelaShell#868)
 
-This review uses the current feature branch and examines resource usage, UI layout and drawing, computation time, file I/O, communication and redundant work across ten modules. The development version advances from `0.0.1-dev` to `0.0.2-dev`; it does not merge the newer mainline or change plugin SDK versions.
+This review uses the current feature branch and examines resource usage, UI layout and drawing, computation time, file I/O, communication and redundant work across ten modules. The version number is unchanged: the interim `0.0.2-dev` bump on the branch was reverted when it was integrated with main (versions come from release tags; `0.0.1-dev` is only the development placeholder), and plugin SDK versions are untouched.
 
 ## Coverage and retained constraints
 
@@ -155,7 +155,7 @@ This review uses the current feature branch and examines resource usage, UI layo
 
 ## Measurement and validation
 
-The host repository provides synthetic workloads in `scripts/perf/measure.cs`, including the semantic matcher from baseline commit `7524b267` as a control. Compare the same configuration, inputs and iteration counts after warmup, recording thread allocations, elapsed time and output checksums. Do not compare Debug timings with Release timings. Final measurements and full-suite results are archived in the host file `changelogs/release-notes-0.0.2-dev.md`.
+The host repository provides synthetic workloads in `scripts/perf/measure.cs`, including the semantic matcher from baseline commit `7524b267` as a control. Compare the same configuration, inputs and iteration counts after warmup, recording thread allocations, elapsed time and output checksums. Do not compare Debug timings with Release timings. Final measurements and full-suite results are archived in the host file `scripts/perf/results-pr868.md`.
 
 Verified structural changes include reducing allocations for 20,000 resource presentation reads from about 10.56 MB to zero, and reducing blanket notifications for 1,000 identical samples from 1,000 to zero. Plain text without semantic matches allocates no match lists. Chart tests compare repeated and changed-data redraw allocations and verify data/scale/mirror invalidation. A 6.25 MiB recording export regression compares stream and whole-string allocations and bounds output writes. The diff output SHA-256 remains identical.
 
