@@ -1323,8 +1323,14 @@ Since 2026-09-30 the dialog is a “protocol rail on the left + paged form on th
     **Notes** row below (#549, `SessionProfile.Notes`).
     - **Tab icon** (since 2026-10-24, `TerminalOverrides.TabIcon`, stores a lucide glyph name): pick one of 23 icons the way
       you pick a color (server, database, cloud, globe, terminal, shield, key… — the names say what is drawn, not what it
-      means). The field looks like the color picker's (§14.3): icon + name + drop-down arrow; the flyout is a grid of icon
-      cells, the current one with a bold border and an accent icon, and “Follow protocol” at the bottom clears it.
+      means). Since 2026-12-03 there are also 35 multi-color logos (id `logo-<name>`): 17 operating systems (Linux, Ubuntu,
+      Debian, CentOS, RHEL, Rocky, AlmaLinux, Fedora, openSUSE, Arch, Manjaro, Mint, Gentoo, Alpine, Kali, Windows, Apple),
+      13 databases (MySQL, MariaDB, PostgreSQL, Oracle, SQL Server, Db2, SQLite, MongoDB, Redis, Memcached, Cassandra, HBase,
+      Neo4j) and 5 clouds (AWS, Azure, Google, Alibaba Cloud, Tencent Cloud) — they answer “what does this machine run”. Logos keep their brand colors and
+      do not follow the tab color; the black parts of the source art take the foreground color so they stay visible on dark
+      themes. Brand names keep their official spelling per language (mostly untranslated; Alibaba Cloud and Tencent Cloud use their Chinese names in Chinese). The field looks like the color picker's (§14.3): icon + name + drop-down
+      arrow; the flyout is a grid of icon cells, the current one with a bold border and an accent icon, the logos in a
+      second block below a divider, and “Follow protocol” at the bottom clears it.
       No choice = follow the protocol, and the field shows that protocol's default icon one step dimmer. Every connection
       type has it (the Terminal page, where the color lives, exists only for SSH, while the icon is drawn for SFTP / FTP /
       plugin tabs too). Tabs and the explorer both draw it (§4B.2, §3); tabs already open keep their icon (like the tab
