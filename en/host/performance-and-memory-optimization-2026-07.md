@@ -123,3 +123,39 @@ so out-of-range columns use the default background. This is the hottest and most
 
 `SshTerminalBridge.ReadLoopAsync` does `new byte[bytesRead]` + `Array.Copy` (:243) on every read. Changing it to `ArrayPool` would indeed eliminate this Gen0 churn, but **it saves GC time, not resident memory** — these blocks are consumed by the next frame's `FlushPending` and never survive to Gen2. With only 23MB in the managed heap overall, ranking it after the GPU toggle and scrollback is the correct priority. If implemented, note that `DataReceived` subscribers (session logging/recording)
 receive the same array, so it must be confirmed that nobody still holds it before returning it to the pool.
+
+# 2026-12-03:Cross-module performance review for 0.0.2-dev
+
+This review uses the current feature branch and examines resource usage, UI layout and drawing, computation time, file I/O, communication and redundant work across ten modules. The development version advances from `0.0.1-dev` to `0.0.2-dev`; it does not merge the newer mainline or change plugin SDK versions.
+
+## Coverage and retained constraints
+
+| Module | Paths examined and decisions |
+| --- | --- |
+| VelaShell | Follow the resource hover timer into metric collection: coalesce pending probes, cache presentation snapshots and notify changed properties. Follow the recording export button into file I/O and serialize incrementally. |
+| VelaShell.Controls | Chart geometry and pen lifetimes: retain one current geometry snapshot per series and invalidate for data, size, scale or mirroring changes; use the current theme brushes when painting. |
+| VelaShell.Terminal | Semantic matching, line rendering, scrollback and search buffers: improve interval selection. Keep independent glyph arrays required by retained rendering; never return arrays still held by the scene graph to a pool. |
+| VelaShell.Core | Bounded relay pipes, length/EOF checks, throttling and cancellation: link only distinct cancellable tokens. Preserve the 4 MiB relay backpressure budget. |
+| VelaShell.Infrastructure | Settings JSON cache, SonnetDB locking, scope-specific metric samples and disconnect cleanup: retain existing caches and serialized access to the shared storage engine without assuming it is thread-safe. |
+| VelaShell.Presentation | Session and notification lifetimes: retain toast limits, expiry and state update rules. |
+| VelaShell.PluginHost | Activation, deactivation, cancellation and exceptional shutdown: retain window cleanup and exit signalling in the deactivation finally block. |
+| VelaShell.Ssh | Channel flow control, event queues and buffer ownership: do not change cryptographic algorithms, protocol windows or security boundaries. Run SSH tests in Debug. |
+| VelaShell.XServer | Client output and request backpressure: retain the 64 MiB output limit, 32 MiB pending-request byte budget and 1024-request budget rather than replacing them with a global lock or unlimited queues. |
+| AI plugin | Context handling, streaming UI updates and line diffs: mark only the new part of overlapping context ranges and maintain preceding line-number cursors instead of rescanning unified diffs. Tool and approval behavior stays the same. |
+
+## Implemented changes and correctness boundaries
+
+- Resource hover panel: share a pending probe until it completes. Build presentation strings and disk rows when applying a sample; property getters no longer rebuild them. Identical samples neither issue blanket notifications nor replace disk rows. Preserve thresholds, units and unavailable-host presentation.
+- Charts: retain at most one sample snapshot, area path and line path per series. Compare in-place history changes as well as geometry inputs so the cache cannot freeze a curve. Brush changes repaint without recomputing paths.
+- Semantic highlighting: process candidates by priority, find their insertion points in sorted disjoint intervals, and check adjacent intervals for overlap. Text with no matches returns a shared empty result without allocating match lists. Match kinds, character offsets and output ordering stay the same.
+- Recording export: add the host method `RecordingPlayerViewModel.WriteAsciicastAsync(Stream, CancellationToken)`. Snapshot the selected recording and write UTF-8 without BOM as asciicast v2 one line at a time. The string and stream entry points share encoding logic, preserving UTF-8 characters split across chunks, recorded dimensions and culture-independent JSON numbers. Leave the caller-owned stream open. Raw recording data loaded for playback remains in memory; this change removes the additional whole-export text copy.
+- Relay reads: use a single token directly when possible, and link two independent cancellable tokens so either still interrupts a blocked read. Preserve EOF, length checks, backpressure and commit rules.
+- AI diffs: mark only newly covered context ranges and maintain preceding line numbers between hunks, avoiding full-result rescans for pure insertions or deletions. Regression tests cover zero and wide context.
+
+## Measurement and validation
+
+The host repository provides synthetic workloads in `scripts/perf/measure.cs`, including the semantic matcher from baseline commit `7524b267` as a control. Compare the same configuration, inputs and iteration counts after warmup, recording thread allocations, elapsed time and output checksums. Do not compare Debug timings with Release timings. Final measurements and full-suite results are archived in the host file `changelogs/release-notes-0.0.2-dev.md`.
+
+Verified structural changes include reducing allocations for 20,000 resource presentation reads from about 10.56 MB to zero, and reducing blanket notifications for 1,000 identical samples from 1,000 to zero. Plain text without semantic matches allocates no match lists. Chart tests compare repeated and changed-data redraw allocations and verify data/scale/mirror invalidation. A 6.25 MiB recording export regression compares stream and whole-string allocations and bounds output writes. The diff output SHA-256 remains identical.
+
+Elapsed times apply to local synthetic inputs. They do not establish remote throughput, native GPU frame rates, idle process working set or cross-platform behavior. Full-suite reporting must separate failures, explicit skips and tests that return early with `[SKIP]`; green results cannot substitute for Docker, real SSH, system-keychain or cross-platform publish validation. Development validation uses Debug; perform the final Release build after validation is complete.
