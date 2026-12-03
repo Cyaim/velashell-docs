@@ -84,7 +84,7 @@ link of the package that matches **how VelaShell is installed**, for that versio
 downloaded. The installation kind is read only from the file-system traces the packaging scripts leave — no guessing the
 distribution, and no `dpkg -S` / `rpm -qf` subprocess:
 
-- `APPIMAGE` is set and the app directory is inside the `APPDIR` mount → AppImage (`VelaShell-<version>-<RID>.AppImage`);
+- `APPIMAGE` is set and the app directory is inside the `APPDIR` mount → AppImage (`VelaShell-<version>-<arch>.AppImage`, arch being `x86_64` / `aarch64`);
 - the app directory is `/opt/velashell` and there is a dpkg record (`/var/lib/dpkg/info/velashell.list`, or one with
   `:amd64` / `:arm64`) → deb; no dpkg record but an rpm database (`/var/lib/rpm` or `/usr/lib/sysimage/rpm`) → rpm;
   neither → unknown;
