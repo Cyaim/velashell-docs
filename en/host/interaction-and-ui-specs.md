@@ -576,6 +576,18 @@ Rules from Settings → Output Rules (§14.6) whose action is "Auto-answer" send
   reading “Auto-answered: {rule name}” / “"{rule name}" hit its per-minute limit; auto-answer paused”, disappearing after 4 seconds and ignoring the pointer.
 - A plugin's own terminal view takes only global highlights and runs no triggers; plugin protocol tabs going through the bridge (serial / Telnet) get both.
 
+### 5.2.4 Command History, Ghost Suggestions, and Native Shell Completion
+
+**Entry point and operation:** Typing shows strict-prefix ghost suggestions. Multiple candidates use the existing suggestion list, with the selected continuation also shown inline. Each character narrows the list; deleting restores choices. `Alt+Enter` opens **Command history**, containing submitted history only, ordered by recency and filtered as you type. Use ↑↓ to select, Enter to insert, and Esc to close.
+
+**Directory candidates:** When the terminal has reported its current directory and a filesystem source is available, `cd ` prefers folders in that directory. Relative, parent, and known absolute paths use the argument's parent directory. An already-complete folder name is excluded from pending completions. For folders `aaa`, `aaaa`, `aaaaa`, `aabbb`, `abbbb`, and `aaabbb`, prefixes `a`, `aa`, and `aaa` leave 6, 5, and 3 candidates; input longer than every name hides the list. Each tab caches one directory snapshot for about five seconds and shares pending listings; changing directory, disconnecting, or closing the tab invalidates it. SSH uses that session's SFTP source and local terminals use the corresponding host directory. Unknown directories, unavailable filesystems, and WSL paths without a host mapping fall back to history and native completion.
+
+**Tab setting:** **Settings → Terminal → Input → Tab prioritizes ghost completion** defaults to off. When enabled and candidates exist, Tab / Shift+Tab cycle them; a single ghost opens a one-item list. Enter inserts the selection, and the next Enter executes. With the setting off or no candidates, Tab stays native. Right / End still accept a visible ghost directly. Enter on an automatic list that you have not navigated executes your typed line rather than adopting a suggestion. Editing or deleting after Esc re-enables suggestions.
+
+**Result and how it works:** Ambiguous input such as `sudo ` prefers history. Other automatic suggestions strictly filter common subcommands and quick commands by prefix. Candidates follow logical input while rendering checks actual echo, so split backspace echo cannot permanently remove recommendations. Quick commands with `{{placeholders}}` still ask for values first; cancelling writes nothing. Multiline quick commands are excluded, and inserting a candidate does not execute it.
+
+Asynchronous queries validate input generation and prefix. Old results cannot reopen after deactivation, tab changes, disconnect, alternate-screen entry, or interactive prompts. Completion can request read-only listings independently of a hidden file pane; the pane itself still does not refresh while hidden. See [Keyboard shortcuts](keyboard-shortcuts.md#command-completion).
+
 ### 5.3 In-Terminal Search Bar
 
 - Triggered by the menu bar `search` button (§4A.2) or Ctrl+F. A search field slides in from the top of the terminal: input + previous/next + match count + close. Matches are highlighted and Enter jumps to the next match.
