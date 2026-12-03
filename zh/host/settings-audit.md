@@ -747,3 +747,11 @@ SSH 库早已实现主机证书与 `@cert-authority`([03-key-exchange.md](../ssh
 - **触发器的口径**(`Terminal/Semantics/OutputTriggerScanner`):只对远端输出;只看主屏光标所在的逻辑行,带 OSC 133 提示符标记的不答(2026-10-31 起);自上次回车以来本地有过输入就不答;命中后等对端安静 300 ms;同一行只答一次;冷却推迟不丢、每分钟上限到了暂停一分钟;
   默认不进同步输入频道。细则见交互规格 §5.2.3。
 - **不做的**:录制与日志的遮盖(第十四批)接这张表、让用户加自己的遮盖规则 —— 留在 `feature-plan.md`;多步 expect 对话、变量、按标签 / 标记划作用范围都没做。
+
+### 2026-12-03 幽灵补全的 Tab 优先
+
+| 设置 | 默认 | 消费与行为 |
+| --- | --- | --- |
+| Tab优先幽灵补全 | 关 | `TerminalBehavior.TabPrioritizesGhostCompletion`；TerminalSettingsPage → TerminalSettingsApplier → 终端标签页按键处理。开且有候选时 Tab / Shift+Tab 循环选择、Enter 填入；关或无候选时 Tab 原生发送。预览/保存对已有终端生效，取消回滚，随终端分类持久化与同步。 |
+
+目录候选独立按需使用当前会话文件系统，缓存一份快照约 5 秒；文件面板隐藏不触发面板刷新，但不禁止用户键入 `cd ` 时的只读补全查询。当前目录未知或来源不可用时回退历史和原生补全。Alt+Enter 为纯命令历史入口。

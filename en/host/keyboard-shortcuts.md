@@ -81,7 +81,7 @@ settings**; changed keycaps are shown in the accent color, unbound rows say "Unb
   type that character.
 - Fixed shortcuts cannot be taken: `Ctrl+Shift+C` / `Ctrl+Shift+V` (copy, paste), `Ctrl+C` (interrupt),
   `Ctrl+Shift+Up` / `Ctrl+Shift+Down` (jump between prompts), `Ctrl+Backspace` (delete word), `Ctrl+R` (reconnect),
-  `Alt+Enter` (command completion), `Alt+arrows` (pane focus), `Ctrl+L` (SFTP path bar); on macOS also `Cmd+C` / `Cmd+V`.
+  `Alt+Enter` (command history), `Alt+arrows` (pane focus), `Ctrl+L` (SFTP path bar); on macOS also `Cmd+C` / `Cmd+V`.
 - If another action already has the combination you are asked first: "Replace" leaves that one unbound, "Cancel"
   changes nothing. Resetting a binding whose factory default is currently taken asks the same way.
 - Recording the factory default again counts as no change and leaves no entry.
@@ -210,14 +210,16 @@ exported settings.
 
 | Action | Keys | Applies when |
 | --- | --- | --- |
-| Show Command Completion | `Alt+Enter` | — |
+| Open command history | `Alt+Enter` | — |
 | Select the next suggestion | `Down` | Only while the suggestion popup is open |
 | Select the previous suggestion | `Up` | Only while the suggestion popup is open |
 | Insert the selected suggestion | `Enter` | Only while the suggestion popup is open |
-| Dismiss the suggestion popup | `Esc` | Only while the suggestion popup is open |
+| Dismiss the suggestion popup | `Esc` | While the suggestion list or inline ghost text is visible |
 | Dismiss the suggestion popup | `Ctrl+C` | Only while the suggestion popup is open |
 | Dismiss the suggestion popup | `Left Click` | Only while the suggestion popup is open |
-| Fall through to the shell native completion | `Tab` | — |
+| Cycle ghost completion candidates | `Tab` | Tab priority enabled and candidates available |
+| Select the previous suggestion | `Shift+Tab` | Tab priority enabled and candidates available |
+| Fall through to the shell native completion | `Tab` | Tab priority disabled or no candidates |
 | Accept the inline (ghost) suggestion | `Right` | — |
 | Accept the inline (ghost) suggestion | `End` | — |
 
