@@ -855,11 +855,3 @@ The built-in semantic highlighting is 7 compile-time regular expressions (`Seman
 - **Trigger rules** (`Terminal/Semantics/OutputTriggerScanner`): remote output only; only the logical line the cursor is on, main screen, and not one carrying OSC 133 prompt marks (since 2026-10-31); no answer when there has been local input since the last Enter; wait for 300 ms of quiet; one answer per line; the cooldown postpones rather than drops, and the per-minute limit pauses for a minute;
   not forwarded to sync input channels by default. Details in §5.2.3 of the interaction specs.
 - **Not done**: wiring recording and log masking (fourteenth batch) to this table so users can add their own masking rules — left in `feature-plan.md`; multi-step expect dialogs, variables and scoping by tab / marker are not done either.
-
-### 2026-12-03 Tab priority for ghost completion
-
-| Setting | Default | Consumer and behavior |
-| --- | --- | --- |
-| Tab prioritizes ghost completion | Off | `TerminalBehavior.TabPrioritizesGhostCompletion`; TerminalSettingsPage → TerminalSettingsApplier → terminal-tab key handling. With candidates available, Tab / Shift+Tab cycle and Enter inserts. Otherwise Tab is sent natively. Preview/save apply to existing terminals, cancel rolls back, and the option persists and syncs with the terminal category. |
-
-Directory suggestions independently query the current session filesystem on demand and cache one snapshot for about five seconds. Hiding the file pane stops pane refreshes but does not prevent the read-only completion query requested by typing `cd `. Unknown cwd or unavailable sources fall back to history and native completion. Alt+Enter is a history-only entry point.
