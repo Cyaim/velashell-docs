@@ -897,4 +897,8 @@ Issue #854 asks for administrator local terminals for CMD / PowerShell without t
 | --- | --- | --- |
 | Tab prioritizes ghost completion | Off | `TerminalBehavior.TabPrioritizesGhostCompletion`; TerminalSettingsPage → TerminalSettingsApplier → terminal-tab key handling. With candidates available, Tab / Shift+Tab cycle and Enter inserts. Otherwise Tab is sent natively. Preview/save apply to existing terminals, cancel rolls back, and the option persists and syncs with the terminal category. |
 
-Terminal completion does not read the filesystem: `cd ` suggests from history only (directory candidates were removed on 2026-12-05; see the host `plan.md` §396), so a hidden file pane never has its SFTP channel opened for completion. Alt+Enter is a history-only entry point.
+Terminal completion does not read the filesystem: `cd ` suggests from history only (directory candidates were removed on 2026-12-05; see the host `plan.md` §396), so a hidden file pane never has its SFTP channel opened for completion.
+
+### 2026-12-05 Tab priority for ghost completion removed
+
+The **Tab prioritizes ghost completion** setting above (`TerminalBehavior.TabPrioritizesGhostCompletion`) is removed together with its settings-page switch, `VelaTerminalControl.TabPrioritizesGhostCompletion` and the `TerminalSettingsApplier` line (reasons in the host `plan.md` §397: it did not check whether a ghost was actually drawn and took Tab away from the shell). Tab always goes to the shell. A leftover field in existing settings files is ignored on load (the settings JSON does not reject unknown members), so no migration is needed. Alt+Enter goes back to listing recent history, common subcommands and quick commands by prefix.
