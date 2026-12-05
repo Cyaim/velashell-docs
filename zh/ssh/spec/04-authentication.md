@@ -123,7 +123,7 @@ sequenceDiagram
    换个时机也不会变成对的，再试只是白耗服务端的 `MaxAuthTries`。每次重扫都由一条新凭据的部分成功触发，
    所以扫描次数不会超过凭据条数。代价是同一条凭据可能在尝试记录里留下多条「跳过」，每次扫描一条。
 
-〔决策〕**凭据只有库里的几种：`PasswordCredential`、`PublicKeyCredential`、`KeyboardInteractiveCredential`。**
+〔决策〕**凭据只有库里的几种：`PasswordCredential`、`PublicKeyCredential`、`KeyboardInteractiveCredential`、`GssApiCredential`（§10）。**
 `SshCredential` 的构造函数是 `private protected`，库外写不出子类 —— 曾经能写、也能放进凭据列表，认证器不认识，
 把它当成「取不到材料」静默跳过：一条永远不会生效的凭据，没有任何提示。`none` 探测（§2.1）由认证器自己发，
 `NoneCredential` 是内部类型；它曾经公开，放进列表也只会被跳过。
@@ -224,6 +224,9 @@ RFC 4252 §5 允许中途改用户名，但服务端行为未定义 —— 我�
 | `CertificateExpired` / `CertificateNotYetValid` | `KeyId`、`Time` |
 | `HostCertificateForLogin` | `KeyId` |
 | `PrincipalNotListed` | `Principals`、`UserName` |
+| `GssApiUnavailable` / `GssApiExchangeFailed` | `Error`（§10.9） |
+| `GssApiServerError` | `ServerText`（§10.9） |
+| `GssApiMechanismRefused` / `GssApiProtectionUnavailable` | —（§10.9） |
 
 〔决策〕**`SkippedNoMaterial` 只记「凭据自己出的问题」**：取口令的回调、keyboard-interactive 的应答回调、
 签名器（本地私钥、agent、外部签名）抛出的异常 —— 包括 agent 拒签这类库自己的异常类型。
@@ -752,6 +755,186 @@ sequenceDiagram
 | `EXT_INFO` 出现在非法位置 | `ProtocolError` | §7.1 |
 | 认证期间收到通道消息（80–127） | `ProtocolError` | 认证完成前连接协议尚未启动 |
 | 认证超时 | `Timeout` | 〔决策〕独立于 `ConnectTimeout`：`AuthenticationTimeout` 默认 2 分钟 —— 用户要去掏手机看动态码 |
+| `gssapi-with-mic`：`GSSAPI_RESPONSE` 的 OID 与我们发的不符 | `ProtocolError` | §10.5 第 1 条 |
+| `gssapi-with-mic`：令牌轮数 / 长度 / `GSSAPI_ERROR` 条数超限 | `ProtocolError` | §10.8 |
+| `gssapi-with-mic`：交换期间收到不该出现的号（63 / 64 / 66 或本节没列的 60–79） | `ProtocolError` | §10.5 第 8 条 |
 
 〔决策〕**认证超时独立计时**，与主机密钥裁决（§03 5.3）同一个理由：
 任何需要人参与的步骤都不该被一个为网络往返设计的超时打断。
+
+---
+
+## 十 `gssapi-with-mic`（RFC 4462 §3）—— Kerberos 单点登录
+
+> 用当前操作系统用户已经拿到的 Kerberos 票据登录（Windows 域登录、Linux / macOS 上 `kinit` 之后的票据缓存），
+> 不输密码、不碰私钥。企业内网与 AD 环境的常见要求。
+
+### 10.1 范围
+
+| 做 | 不做 |
+| --- | --- |
+| `gssapi-with-mic` 方法（RFC 4462 §3） | `gssapi-keyex` 与 `gssapi-*` 系列密钥交换（RFC 4462 §2）—— 主机身份已由主机密钥 / 主机证书承担 |
+| 只提供 **Kerberos V5** 一种机制，OID `1.2.840.113554.1.2.2` | SPNEGO 机制（`1.3.6.1.5.5.2`）、NTLM —— 服务端（OpenSSH）只认裸 Kerberos 机制 |
+| 用**已有**的票据（操作系统的凭据缓存） | 自己去 KDC 取票（相当于替用户 `kinit`、要用户的密码）—— 拿票是操作系统与用户的事 |
+| 可选的凭据委派（把可转发的票据交给服务端） | 早期草案里不带 MIC 的 `gssapi` 方法 —— 认证结果不与本次会话绑定 |
+
+〔决策〕**GSS-API 走 BCL 的 `NegotiateAuthentication`**（Windows 上是 SSPI，Linux / macOS 上是系统的 GSSAPI 库），
+包名选 `Kerberos`。不引入新依赖，不 P/Invoke GSSAPI —— 平台差异由 BCL 吸收（3.3 依赖纪律）。
+认证器经一层内部的「安全上下文」接口调用它，单元测试换成假的上下文，不需要 KDC。
+
+### 10.2 凭据
+
+`GssApiCredential`（`SshCredential` 的第四种，§2.2 的〔决策〕随之更新）：
+
+| 属性 | 含义 | 默认 |
+| --- | --- | --- |
+| 目标主机名 | 拼服务主体 `host@<名字>` 用的名字 | 空 = 用这一跳拨号时的主机名（§10.6） |
+| 允许委派（`AllowDelegation`） | 是否把可转发的票据交给服务端（服务端上再 `ssh` / 访问共享时免密） | **关** |
+| 能否无交互认证 | 恒为是 —— 只用缓存里的票据，从不弹框 | 是 |
+
+方法名 `"gssapi-with-mic"`；尝试记录（§3.4）里的标签写 `Kerberos`。
+
+〔决策〕**委派默认关**。委派等于把一张能代表用户去访问其它服务的票据交给目标主机，
+目标主机上的 root 可以拿它冒充用户。只有使用者显式打开时才请求委派。
+
+### 10.3 请求
+
+| # | 类型 | 字段 |
+| :-: | --- | --- |
+| 1–4 | | 通用（§2.3），方法名 `"gssapi-with-mic"` |
+| 5 | `uint32` | 机制个数 —— 〔决策〕恒为 1 |
+| 6 | `string` | 机制 OID 的 **DER 编码**（含标签 `0x06` 与长度字节）。Kerberos V5 是 11 字节：`06 09 2A 86 48 86 F7 12 01 02 02` |
+
+〔决策〕**先在本地生成第一个令牌，再发请求。** 建立安全上下文的第一步不需要服务端的任何输入；
+如果这一步就失败（没有票据、KDC 不可达、服务主体不存在），这条凭据记成 `SkippedNoMaterial`（§3.4），
+**不发请求** —— 不白耗服务端的 `MaxAuthTries`，尝试记录里写明本地失败的原因。
+
+### 10.4 方法专用消息（60–79 号段）
+
+| 号 | 名称 | 方向 | 字段 |
+| :-: | --- | --- | --- |
+| 60 | `SSH_MSG_USERAUTH_GSSAPI_RESPONSE` | 服务端 → 客户端 | `string` 服务端选中的机制 OID（DER） |
+| 61 | `SSH_MSG_USERAUTH_GSSAPI_TOKEN` | 双向 | `string` 令牌 |
+| 63 | `SSH_MSG_USERAUTH_GSSAPI_EXCHANGE_COMPLETE` | 客户端 → 服务端 | （无） |
+| 64 | `SSH_MSG_USERAUTH_GSSAPI_ERRTOK` | 客户端 → 服务端 | `string` 错误令牌 |
+| 65 | `SSH_MSG_USERAUTH_GSSAPI_ERROR` | 服务端 → 客户端 | `uint32` 主状态 ‖ `uint32` 次状态 ‖ `string` 消息（UTF-8）‖ `string` 语言标记 |
+| 66 | `SSH_MSG_USERAUTH_GSSAPI_MIC` | 客户端 → 服务端 | `string` MIC |
+
+〔注意〕60 与 61 和 `publickey` 的 `PK_OK`（60）、`keyboard-interactive` 的 `INFO_REQUEST` / `INFO_RESPONSE`（60 / 61）同号。
+方法专用号段的含义**只由当前正在进行的方法决定**，解码时不能脱离方法上下文。
+
+### 10.5 时序
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant G as 安全上下文（SSPI / GSSAPI）
+    participant S as 服务端
+
+    C->>G: 初始化（目标 host@名字，要求双向认证 + 完整性，可选委派）
+    G-->>C: 第一个令牌（失败 → SkippedNoMaterial，不发请求）
+    C->>S: USERAUTH_REQUEST · gssapi-with-mic · 1 个机制（Kerberos）
+    alt 服务端不接受这个机制
+        S->>C: USERAUTH_FAILURE
+    else
+        S->>C: GSSAPI_RESPONSE（选中的机制）
+        C->>S: GSSAPI_TOKEN（第一个令牌）
+        loop 直到本地上下文建立
+            S->>C: GSSAPI_TOKEN
+            C->>G: 喂入
+            G-->>C: 下一个令牌（可能没有）
+            opt 有令牌
+                C->>S: GSSAPI_TOKEN
+            end
+        end
+        Note over S: 任何时候都可能夹着 GSSAPI_ERROR（65）
+        C->>G: 对 MIC 输入求完整性校验值
+        C->>S: GSSAPI_MIC
+        S->>C: SUCCESS / FAILURE(partial_success?)
+    end
+```
+
+**逐条规则**：
+
+1. **`GSSAPI_RESPONSE` 里的 OID 必须与我们发出的逐字节相同**，否则是协议错误 —— 我们只提供了一种机制，服务端选不出别的。
+2. 收到 `GSSAPI_RESPONSE` 之后**立即**发第一个令牌（它在发请求之前就已经生成好了，§10.3）。
+3. 之后每收到一个 `GSSAPI_TOKEN` 就喂给安全上下文：产出令牌就回一个 `GSSAPI_TOKEN`；上下文报「已建立」就进入第 5 条。
+   上下文已经建立之后服务端还发 `GSSAPI_TOKEN` → 协议错误。
+4. **`GSSAPI_ERROR`（65）可以在交换期间任何时刻到达，可以多次。** 它只是附加诊断，不改变流程：
+   消息文本先过 `PeerText.Sanitize`，记进这次尝试的 `Detail`，然后继续等下一条消息。
+5. **上下文建立之后必须满足两件事，否则本地放弃这次尝试（记 `Failure`）**：
+   - 双向认证已完成（服务端也证明了自己是 `host@名字`）—— 不完成就等于没验证服务端的 Kerberos 身份；
+   - 完整性保护可用 —— 下一步的 MIC 离不开它。
+6. 发 `GSSAPI_MIC`（66），MIC 的输入见 §10.7。然后按通用规则读结果：`SUCCESS`、`FAILURE`（含部分成功，§3.3）。
+7. 交换期间收到 `USERAUTH_FAILURE`（51）：这次尝试失败，刷新可用方法列表，按 §2.2 继续。
+8. 交换期间收到 60–79 里本节没列的号、或 63 / 64 / 66 这几个只该由客户端发的号 → 协议错误。
+
+〔决策〕**从不发 `GSSAPI_EXCHANGE_COMPLETE`（63）。** 它是「没有完整性保护时」的收尾方式，服务端凭它认定认证成功，
+但认证结果**没有与本次会话的 `session_id` 绑定** —— 中间人可以把别处的 Kerberos 交换接到这条连接上。
+Kerberos 机制总能提供完整性保护；真提供不了时按第 5 条本地放弃。
+
+〔决策〕**不发 `GSSAPI_ERRTOK`（64）。** BCL 的安全上下文在失败时不交出错误令牌。本地失败时直接放弃这次尝试：
+下一条凭据的 `USERAUTH_REQUEST` 按 RFC 4252 §5 让服务端放弃上一轮（「客户端可以随时发新的认证请求，服务端必须放弃之前的尝试」）；
+没有下一条凭据时认证以 `AuthenticationMethodExhausted` 结束，连接随之关闭。
+
+〔注意〕这是 §3.4「`SkippedNoMaterial` 只记凭据自己的问题、而且只在没有请求在途时」那条规则之外的**唯一一处中途放弃**，所以记 `Failure` 而不是跳过。
+它不会让应答错位：本地失败只发生在**喂入服务端令牌之后、我们该回话的时刻** —— 服务端此刻在等我们的令牌或 MIC，没有它要发的应答；
+下一条请求发出之后读到的第一条结果就是那条请求的。
+
+### 10.6 服务主体名
+
+- 形式是基于主机的服务名 `host@<名字>`（GSS-API 的 hostbased service 名字类型）；SSPI 下等价的写法是 `host/<名字>`。
+- 〔决策〕`<名字>` 用凭据里给的目标主机名；没给时用**这一跳拨号时的主机名原样**（使用者在连接里填的那个），
+  **不做反向 DNS 规范化**。反解出来的名字取决于 DNS 的 PTR 记录，攻击者控制了 DNS 就能让客户端去要另一台主机的票据；
+  需要别名映射的环境由使用者在凭据里显式填目标主机名。
+- 主机名是 IP 字面量时照样拼 —— 多半没有对应的服务主体，第一个令牌就会失败，按 §10.3 记 `SkippedNoMaterial`，原因如实写。
+- 经跳板时每一跳各用自己的主机名（[09 §5](09-dialing.md)：每一跳都是本机直接认证）。
+
+### 10.7 MIC 的输入 —— 必须逐字节精确
+
+对下面这段字节求 GSS-API 完整性校验值（`GSS_GetMIC`，默认保护质量）：
+
+| # | 类型 | 字段 |
+| :-: | --- | --- |
+| 1 | `string` | `session_id`（03 的交换哈希，首次 KEX 的那一个，重协商后不变） |
+| 2 | `byte` | `SSH_MSG_USERAUTH_REQUEST` = 50 |
+| 3 | `string` | 用户名（与请求里的逐字节相同） |
+| 4 | `string` | 服务名 `"ssh-connection"` |
+| 5 | `string` | 方法名 `"gssapi-with-mic"` |
+
+〔注意〕与 `publickey` 的签名输入（§4.3）是同一种做法：前缀是**带长度的** `session_id`，不是裸字节。
+这段输入**不发出去**，只用来求 MIC。
+
+### 10.8 上限
+
+| 项 | 〔决策〕上限 | 超限 |
+| --- | --- | --- |
+| 令牌往返轮数（服务端发来的 `GSSAPI_TOKEN` 条数） | 16 | 协议错误 |
+| 单个令牌长度 | 64 KiB | 协议错误 |
+| `GSSAPI_ERROR` 条数 | 16 | 协议错误 |
+| `GSSAPI_ERROR` 的消息长度 | 4 KiB（超出部分截断后再进 `Detail`） | 截断，不报错 |
+
+Kerberos 的正常交换是一个来回（AP-REQ / AP-REP），16 轮已经很宽；服务端无限回令牌是拿 CPU 做的拒绝服务。
+
+### 10.9 失败归类
+
+新增五种 `SshAuthDetailKind`（§3.4 的表随之补上），界面按种类与参数拼说明：
+
+| 种类 | 参数 | 何时 |
+| --- | --- | --- |
+| `GssApiUnavailable` | `Error`（本地安全上下文给的原因） | 第一个令牌就生成不了 |
+| `GssApiMechanismRefused` | — | 请求之后服务端直接回 `FAILURE` |
+| `GssApiExchangeFailed` | `Error` | 交换中途本地安全上下文报错 |
+| `GssApiServerError` | `ServerText`（`GSSAPI_ERROR` 的消息原文，截断到 4 KiB） | 每收到一条 `GSSAPI_ERROR` 记一条 |
+| `GssApiProtectionUnavailable` | — | 上下文建立了，但双向认证没完成或没有完整性保护 |
+
+
+| 情况 | 尝试记录 | 说明 |
+| --- | --- | --- |
+| 本地生成第一个令牌失败（没票据、KDC 不可达、服务主体不存在、平台没有 GSSAPI 库） | `SkippedNoMaterial` | 不发请求（§10.3）；`Detail` 写本地失败的原因 |
+| 服务端不提供 `gssapi-with-mic` | `SkippedNotOffered` | 通用规则（§2.2） |
+| 请求之后服务端直接回 `FAILURE` | `Failure` | 不接受 Kerberos 机制，或这个用户不允许用它 |
+| 交换中途本地安全上下文报错 | `Failure` | `Detail` 写原因，附上服务端发过的 `GSSAPI_ERROR` 文本 |
+| 双向认证没完成 / 没有完整性保护 | `Failure` | §10.5 第 5 条 |
+| 发了 MIC 后 `FAILURE` | `Failure`（或 `PartialSuccess`） | MIC 被拒，或服务端账号映射（`.k5login`）不允许这个主体 |
+| OID 不符、超限、不该出现的消息号 | 连接级 `ProtocolError` | §10.5 第 1、3、8 条，§10.8 |

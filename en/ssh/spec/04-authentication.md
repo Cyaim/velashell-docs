@@ -128,7 +128,7 @@ throw AuthenticationMethodExhausted, with the per-attempt record attached
    Every rescan is triggered by a partial success of a credential not tried before, so the number of scans never exceeds the number
    of credentials. The cost is that one credential may leave several "skipped" entries in the attempt record, one per scan.
 
-〔Decision〕**The only credentials are the library's own: `PasswordCredential`, `PublicKeyCredential`, `KeyboardInteractiveCredential`.**
+〔Decision〕**The only credentials are the library's own: `PasswordCredential`, `PublicKeyCredential`, `KeyboardInteractiveCredential`, `GssApiCredential` (§10).**
 `SshCredential` has a `private protected` constructor, so no subclass can be written outside the library — it used to be possible, and such a credential could be put in the list,
 but the authenticator did not recognize it and silently skipped it as "no material": a credential that never takes effect, with no hint at all. The `none` probe (§2.1) is sent by the authenticator itself,
 and `NoneCredential` is an internal type; it used to be public, and putting it in the list only got it skipped.
@@ -231,6 +231,9 @@ not sanitized, and the caller sanitizes it before putting it on screen (the host
 | `CertificateExpired` / `CertificateNotYetValid` | `KeyId`, `Time` |
 | `HostCertificateForLogin` | `KeyId` |
 | `PrincipalNotListed` | `Principals`, `UserName` |
+| `GssApiUnavailable` / `GssApiExchangeFailed` | `Error` (§10.9) |
+| `GssApiServerError` | `ServerText` (§10.9) |
+| `GssApiMechanismRefused` / `GssApiProtectionUnavailable` | — (§10.9) |
 
 〔Decision〕**`SkippedNoMaterial` records only problems with the credential itself**: exceptions thrown by the password callback,
 the keyboard-interactive response callback, or the signer (local private key, agent, external signer) — including
@@ -765,6 +768,185 @@ Both positions must be accepted. **Received at any other position → protocol e
 | `EXT_INFO` in an illegal position | `ProtocolError` | §7.1 |
 | Channel message (80–127) received during authentication | `ProtocolError` | The connection protocol has not started before authentication completes |
 | Authentication timeout | `Timeout` | 〔Decision〕Independent of `ConnectTimeout`: `AuthenticationTimeout` defaults to 2 minutes — the user has to dig out their phone for the one-time code |
+| `gssapi-with-mic`: the OID in `GSSAPI_RESPONSE` differs from the one we sent | `ProtocolError` | §10.5 rule 1 |
+| `gssapi-with-mic`: token rounds / length / number of `GSSAPI_ERROR`s over the limit | `ProtocolError` | §10.8 |
+| `gssapi-with-mic`: a number that must not appear during the exchange (63 / 64 / 66, or an unlisted 60–79) | `ProtocolError` | §10.5 rule 8 |
 
 〔Decision〕**Authentication timeout is timed independently**, for the same reason as the host key verdict (§03 5.3):
 no step that requires human involvement should be interrupted by a timeout designed for network round trips.
+
+---
+
+## 10 `gssapi-with-mic` (RFC 4462 §3) — Kerberos single sign-on
+
+> Signs in with the Kerberos ticket the current OS user already holds (a Windows domain logon, or the ticket cache after `kinit` on Linux / macOS),
+> with no password and no private key. A common requirement on corporate networks and in AD environments.
+
+### 10.1 Scope
+
+| In | Out |
+| --- | --- |
+| The `gssapi-with-mic` method (RFC 4462 §3) | `gssapi-keyex` and the `gssapi-*` key exchanges (RFC 4462 §2) — host identity is already covered by host keys / host certificates |
+| A single mechanism, **Kerberos V5**, OID `1.2.840.113554.1.2.2` | The SPNEGO mechanism (`1.3.6.1.5.5.2`) and NTLM — servers (OpenSSH) accept only the bare Kerberos mechanism |
+| Using an **existing** ticket (the OS credential cache) | Fetching tickets from the KDC ourselves (doing `kinit` for the user, which needs their password) — getting tickets is the OS's and the user's job |
+| Optional credential delegation (handing a forwardable ticket to the server) | The early-draft `gssapi` method without a MIC — its result is not bound to the session |
+
+〔Decision〕**GSS-API goes through the BCL's `NegotiateAuthentication`** (SSPI on Windows, the system GSSAPI library on Linux / macOS),
+with the package `Kerberos`. No new dependency and no GSSAPI P/Invoke — the BCL absorbs the platform differences (dependency rules, 3.3).
+The authenticator calls it through an internal "security context" interface; unit tests swap in a fake context and need no KDC.
+
+### 10.2 Credential
+
+`GssApiCredential` (the fourth kind of `SshCredential`; the 〔Decision〕 in §2.2 is updated accordingly):
+
+| Property | Meaning | Default |
+| --- | --- | --- |
+| Target host name | The name used to build the service principal `host@<name>` | empty = the host name this hop was dialed with (§10.6) |
+| Allow delegation (`AllowDelegation`) | Whether to hand a forwardable ticket to the server (so `ssh` / file shares onward from it need no password) | **off** |
+| Can authenticate without interaction | Always yes — it only uses the cached ticket and never prompts | yes |
+
+Method name `"gssapi-with-mic"`; the label in the attempt record (§3.4) is `Kerberos`.
+
+〔Decision〕**Delegation is off by default.** Delegating hands the target host a ticket that can act as the user towards other services,
+and root on the target host can use it to impersonate the user. Delegation is requested only when the caller explicitly turns it on.
+
+### 10.3 Request
+
+| # | Type | Field |
+| :-: | --- | --- |
+| 1–4 | | Common (§2.3), method name `"gssapi-with-mic"` |
+| 5 | `uint32` | Number of mechanisms — 〔Decision〕always 1 |
+| 6 | `string` | The **DER encoding** of the mechanism OID (including the tag `0x06` and the length byte). Kerberos V5 is 11 bytes: `06 09 2A 86 48 86 F7 12 01 02 02` |
+
+〔Decision〕**Produce the first token locally before sending the request.** The first step of building the security context needs no input from the server;
+if that step already fails (no ticket, KDC unreachable, no such service principal), the credential is recorded as `SkippedNoMaterial` (§3.4)
+and **no request is sent** — the server's `MaxAuthTries` is not wasted, and the attempt record states the local reason.
+
+### 10.4 Method-specific messages (range 60–79)
+
+| No. | Name | Direction | Fields |
+| :-: | --- | --- | --- |
+| 60 | `SSH_MSG_USERAUTH_GSSAPI_RESPONSE` | server → client | `string` mechanism OID chosen by the server (DER) |
+| 61 | `SSH_MSG_USERAUTH_GSSAPI_TOKEN` | both | `string` token |
+| 63 | `SSH_MSG_USERAUTH_GSSAPI_EXCHANGE_COMPLETE` | client → server | (none) |
+| 64 | `SSH_MSG_USERAUTH_GSSAPI_ERRTOK` | client → server | `string` error token |
+| 65 | `SSH_MSG_USERAUTH_GSSAPI_ERROR` | server → client | `uint32` major status ‖ `uint32` minor status ‖ `string` message (UTF-8) ‖ `string` language tag |
+| 66 | `SSH_MSG_USERAUTH_GSSAPI_MIC` | client → server | `string` MIC |
+
+〔Caution〕60 and 61 share their numbers with `publickey`'s `PK_OK` (60) and `keyboard-interactive`'s `INFO_REQUEST` / `INFO_RESPONSE` (60 / 61).
+The meaning of the method-specific range is **determined only by the method currently in progress**; it must never be decoded without that context.
+
+### 10.5 Sequence
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant G as Security context (SSPI / GSSAPI)
+    participant S as Server
+
+    C->>G: Initialize (target host@name, require mutual auth + integrity, optional delegation)
+    G-->>C: First token (failure → SkippedNoMaterial, no request sent)
+    C->>S: USERAUTH_REQUEST · gssapi-with-mic · 1 mechanism (Kerberos)
+    alt Server does not accept the mechanism
+        S->>C: USERAUTH_FAILURE
+    else
+        S->>C: GSSAPI_RESPONSE (chosen mechanism)
+        C->>S: GSSAPI_TOKEN (first token)
+        loop Until the local context is established
+            S->>C: GSSAPI_TOKEN
+            C->>G: Feed it in
+            G-->>C: Next token (possibly none)
+            opt There is a token
+                C->>S: GSSAPI_TOKEN
+            end
+        end
+        Note over S: GSSAPI_ERROR (65) may be interleaved at any time
+        C->>G: Compute the integrity check value over the MIC input
+        C->>S: GSSAPI_MIC
+        S->>C: SUCCESS / FAILURE(partial_success?)
+    end
+```
+
+**Rules, one by one**:
+
+1. **The OID in `GSSAPI_RESPONSE` must be byte-for-byte identical to the one we sent**; otherwise it is a protocol error — we offered only one mechanism, so the server cannot pick another.
+2. After `GSSAPI_RESPONSE`, send the first token **immediately** (it was produced before the request was sent, §10.3).
+3. Feed each `GSSAPI_TOKEN` received afterwards into the security context: if it produces a token, reply with a `GSSAPI_TOKEN`; once the context reports "established", go to rule 5.
+   A `GSSAPI_TOKEN` from the server after the context is already established → protocol error.
+4. **`GSSAPI_ERROR` (65) may arrive at any point during the exchange, any number of times.** It is supplementary diagnostics only and does not change the flow:
+   pass the message text through `PeerText.Sanitize`, record it in this attempt's `Detail`, then keep waiting for the next message.
+5. **Once the context is established, two things must hold; otherwise abandon this attempt locally (record `Failure`)**:
+   - mutual authentication has completed (the server has proved it is `host@name` as well) — without it, the server's Kerberos identity was never verified;
+   - integrity protection is available — the MIC in the next step depends on it.
+6. Send `GSSAPI_MIC` (66), with the MIC input from §10.7. Then read the result by the common rules: `SUCCESS`, `FAILURE` (including partial success, §3.3).
+7. `USERAUTH_FAILURE` (51) during the exchange: this attempt failed; refresh the list of available methods and continue per §2.2.
+8. A number from 60–79 not listed in this section, or one of 63 / 64 / 66 (which only the client may send), during the exchange → protocol error.
+
+〔Decision〕**Never send `GSSAPI_EXCHANGE_COMPLETE` (63).** It is the closing step for "no integrity protection", on which the server concludes authentication succeeded,
+but the result is **not bound to this session's `session_id`** — a man in the middle could splice a Kerberos exchange from elsewhere onto this connection.
+The Kerberos mechanism always provides integrity protection; if it really cannot, abandon locally per rule 5.
+
+〔Decision〕**Do not send `GSSAPI_ERRTOK` (64).** The BCL security context does not hand out an error token on failure. On a local failure, simply abandon the attempt:
+the next credential's `USERAUTH_REQUEST` makes the server abandon the previous round per RFC 4252 §5 ("the client MAY at any time continue with a new request, in which case the server MUST abandon the previous attempt");
+with no next credential, authentication ends with `AuthenticationMethodExhausted` and the connection closes.
+
+〔Caution〕This is the **only mid-exchange abandonment** outside the §3.4 rule "`SkippedNoMaterial` records only the credential's own problems, and only while no request is in flight", so it is recorded as `Failure`, not as a skip.
+It cannot misalign responses: a local failure only happens **after feeding in a server token, at a point where it is our turn to speak** — the server is waiting for our token or MIC and has no response pending;
+the first result read after the next request is that request's own.
+
+### 10.6 Service principal name
+
+- The form is the host-based service name `host@<name>` (the GSS-API hostbased service name type); under SSPI the equivalent spelling is `host/<name>`.
+- 〔Decision〕`<name>` is the target host name given in the credential; if none is given, **the host name this hop was dialed with, verbatim** (what the user entered in the connection),
+  **with no reverse-DNS canonicalization**. A name obtained by reverse lookup depends on the DNS PTR record, so whoever controls DNS could make the client request a ticket for a different host;
+  environments that need alias mapping set the target host name in the credential explicitly.
+- An IP literal is used as is — there is usually no matching service principal, so the first token fails and is recorded as `SkippedNoMaterial` per §10.3, with the real reason.
+- Behind jump hosts each hop uses its own host name ([09 §5](09-dialing.md): every hop authenticates directly from this machine).
+
+### 10.7 MIC input — must be byte-exact
+
+Compute the GSS-API integrity check value (`GSS_GetMIC`, default quality of protection) over these bytes:
+
+| # | Type | Field |
+| :-: | --- | --- |
+| 1 | `string` | `session_id` (the exchange hash from 03, from the first KEX, unchanged after rekeying) |
+| 2 | `byte` | `SSH_MSG_USERAUTH_REQUEST` = 50 |
+| 3 | `string` | User name (byte-for-byte as in the request) |
+| 4 | `string` | Service name `"ssh-connection"` |
+| 5 | `string` | Method name `"gssapi-with-mic"` |
+
+〔Caution〕Same approach as the `publickey` signature input (§4.3): the prefix is a **length-prefixed** `session_id`, not raw bytes.
+This input is **never sent**; it is only used to compute the MIC.
+
+### 10.8 Limits
+
+| Item | 〔Decision〕Limit | When exceeded |
+| --- | --- | --- |
+| Token round trips (number of `GSSAPI_TOKEN`s from the server) | 16 | Protocol error |
+| Length of a single token | 64 KiB | Protocol error |
+| Number of `GSSAPI_ERROR`s | 16 | Protocol error |
+| Message length of a `GSSAPI_ERROR` | 4 KiB (truncated before it goes into `Detail`) | Truncated, no error |
+
+A normal Kerberos exchange is a single round trip (AP-REQ / AP-REP), so 16 rounds is generous; a server returning tokens forever is a denial of service paid in CPU.
+
+### 10.9 Failure classification
+
+Five new `SshAuthDetailKind` values (added to the §3.4 table); the UI builds its text from kind and parameters:
+
+| Kind | Parameters | When |
+| --- | --- | --- |
+| `GssApiUnavailable` | `Error` (the reason given by the local security context) | The first token cannot be produced |
+| `GssApiMechanismRefused` | — | The server answers the request with `FAILURE` straight away |
+| `GssApiExchangeFailed` | `Error` | The local security context fails mid-exchange |
+| `GssApiServerError` | `ServerText` (the `GSSAPI_ERROR` message text, truncated to 4 KiB) | One entry per `GSSAPI_ERROR` received |
+| `GssApiProtectionUnavailable` | — | The context was established, but mutual authentication did not complete or there is no integrity protection |
+
+| Situation | Attempt record | Notes |
+| --- | --- | --- |
+| Producing the first token locally fails (no ticket, KDC unreachable, no such service principal, no GSSAPI library on the platform) | `SkippedNoMaterial` | No request sent (§10.3); `Detail` states the local reason |
+| The server does not offer `gssapi-with-mic` | `SkippedNotOffered` | Common rule (§2.2) |
+| The server answers the request with `FAILURE` straight away | `Failure` | It does not accept the Kerberos mechanism, or this user may not use it |
+| The local security context fails mid-exchange | `Failure` | `Detail` gives the reason, plus any `GSSAPI_ERROR` text the server sent |
+| Mutual authentication incomplete / no integrity protection | `Failure` | §10.5 rule 5 |
+| `FAILURE` after sending the MIC | `Failure` (or `PartialSuccess`) | The MIC was rejected, or the server's account mapping (`.k5login`) does not allow this principal |
+| OID mismatch, limits exceeded, a message number that must not appear | Connection-level `ProtocolError` | §10.5 rules 1, 3 and 8, §10.8 |
