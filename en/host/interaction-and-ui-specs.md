@@ -1166,7 +1166,10 @@ for work the host cannot see.
 
 Runs the four steps of connection diagnostics on a batch of saved connections, one by one, and produces a table of "which ones cannot be reached".
 
-**Triggers**: "Health-Check This Group" on an explorer group's context menu, "Health-Check N Connections" on the multi-select menu (§12), and the command palette's "Session Health Check (All Connections)" (`tools.healthCheck`, every stored connection sorted by name).
+**Triggers**: "Health-Check This Group" on an explorer group's context menu, "Health-Check N Connections" on the multi-select menu (§12), the command palette's "Session Health Check (All Connections)" (`tools.healthCheck`, every stored connection sorted by name),
+and Settings → Shared Credentials' "Test sign-in on connections using it" (since 2026-12-05: the `plug` button on a table row, greyed out when no connection uses the credential; or, after saving a change to the username / authentication method / password / private key / passphrase / certificate,
+the confirmation ""{name}" has changed and N connection(s) use it. Try signing in to each of them now? …" answered with "Test now"; renaming or editing notes alone does not ask) — it checks only the connections referencing that credential (sorted by name), and this run **always goes as far as signing in**:
+the "Verify login" toggle is switched on as well (visible in the window), and hosts that reject the new credential are marked "Needs credentials". It is wired only while the Settings window is open; the health check window stays open after Settings closes.
 **It runs only when you start it, never on a schedule**; one batch at a time — starting another while the previous one is still running only brings the window to the front with "The previous health check is still running; stop it or wait for it to finish first.", without interrupting it.
 
 **Window**: at most one modeless window at any time (`SessionHealthCheckWindow`), with the same frame as §11B (28px title bar, resize grip in the bottom-right corner, double-click to maximize); size and position are stored under `healthCheck` in the document store's `windowLayout`. Closing the window stops the run.
