@@ -789,4 +789,8 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 | --- | --- | --- |
 | Tab优先幽灵补全 | 关 | `TerminalBehavior.TabPrioritizesGhostCompletion`；TerminalSettingsPage → TerminalSettingsApplier → 终端标签页按键处理。开且有候选时 Tab / Shift+Tab 循环选择、Enter 填入；关或无候选时 Tab 原生发送。预览/保存对已有终端生效，取消回滚，随终端分类持久化与同步。 |
 
-终端补全不读取文件系统：`cd ` 只按历史给幽灵（目录候选 2026-12-05 移除，见宿主 `plan.md` §396），文件面板隐藏时不会因补全打开 SFTP 通道。Alt+Enter 为纯命令历史入口。
+终端补全不读取文件系统：`cd ` 只按历史给幽灵（目录候选 2026-12-05 移除，见宿主 `plan.md` §396），文件面板隐藏时不会因补全打开 SFTP 通道。
+
+### 2026-12-05 移除 Tab 优先幽灵补全
+
+上一节的「Tab优先幽灵补全」（`TerminalBehavior.TabPrioritizesGhostCompletion`）连同设置页开关、`VelaTerminalControl.TabPrioritizesGhostCompletion` 与 `TerminalSettingsApplier` 的那一行一起删除（原因见宿主 `plan.md` §397：判断不看屏上是否画出了幽灵，会抢走 shell 的 Tab）。Tab 始终交给 shell。已有设置文件里残留的这个字段读入时忽略（设置的 JSON 不拒收未知字段），不需要迁移。Alt+Enter 回到按前缀列出近期历史、常见子命令与快捷命令。
