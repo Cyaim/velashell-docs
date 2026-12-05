@@ -794,3 +794,12 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 ### 2026-12-05 移除 Tab 优先幽灵补全
 
 上一节的「Tab优先幽灵补全」（`TerminalBehavior.TabPrioritizesGhostCompletion`）连同设置页开关、`VelaTerminalControl.TabPrioritizesGhostCompletion` 与 `TerminalSettingsApplier` 的那一行一起删除（原因见宿主 `plan.md` §397：判断不看屏上是否画出了幽灵，会抢走 shell 的 Tab）。Tab 始终交给 shell。已有设置文件里残留的这个字段读入时忽略（设置的 JSON 不拒收未知字段），不需要迁移。Alt+Enter 回到按前缀列出近期历史、常见子命令与快捷命令。
+
+### 2026-12-05 HTTPS 代理与 agent 目的地约束
+
+| 设置 | 默认 | 消费与行为 |
+| --- | --- | --- |
+| 网络代理 → 类型「HTTPS」 | —(新增一档,`ProxyOptions.Type = "https"`) | `ProxyResolver` → `ProxyKind.Https`:SSH / SFTP 经 `ProxyTransportDialer` 先与代理握 TLS(系统根证书校验)再 CONNECT;HTTP 出站经 `VelaWebProxy`;FTP 报 `Msg_ProxyHttpsFtpUnsupported`。主机 / 端口 / 账号 / 远端 DNS 与 HTTP 档共用,设置导出同样不写密码、导入同样按「类型、主机、端口、用户名都相同」保留本机密码 |
+| 密钥管理 → 只许用于登录加它的那台主机 | 关 | `KeyOptions.AddKeysToAgentRestrictDestination`;只在「自动加载密钥到 Agent」开着时可点、起作用。`SshConnectionAssembler` 认证成功后用这次连接的主机钥拼一跳目的地约束交给 `SshAgentKeyLoader`;agent 拒收只记日志、不去掉约束重加;拼不出约束时不加。随「密钥管理」分类导出 / 导入与云同步 |
+
+两项都是新增字段,老配置读入为默认值,无需迁移。每连接的「经 TLS 连接」在连接配置里(`SshSessionOptions`),不是设置项,见[交互与界面规格](交互与界面规格.md)「SSH 选项」。

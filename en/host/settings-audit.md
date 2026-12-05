@@ -902,3 +902,12 @@ Terminal completion does not read the filesystem: `cd ` suggests from history on
 ### 2026-12-05 Tab priority for ghost completion removed
 
 The **Tab prioritizes ghost completion** setting above (`TerminalBehavior.TabPrioritizesGhostCompletion`) is removed together with its settings-page switch, `VelaTerminalControl.TabPrioritizesGhostCompletion` and the `TerminalSettingsApplier` line (reasons in the host `plan.md` §397: it did not check whether a ghost was actually drawn and took Tab away from the shell). Tab always goes to the shell. A leftover field in existing settings files is ignored on load (the settings JSON does not reject unknown members), so no migration is needed. Alt+Enter goes back to listing recent history, common subcommands and quick commands by prefix.
+
+### 2026-12-05 HTTPS proxy and agent destination constraint
+
+| Setting | Default | Consumer and behaviour |
+| --- | --- | --- |
+| Proxy → type “HTTPS” | — (a new choice, `ProxyOptions.Type = "https"`) | `ProxyResolver` → `ProxyKind.Https`: SSH / SFTP go through `ProxyTransportDialer`, which does a TLS handshake with the proxy (validated against the system roots) before CONNECT; outgoing HTTP through `VelaWebProxy`; FTP reports `Msg_ProxyHttpsFtpUnsupported`. Host / port / account / remote DNS are shared with the HTTP choice; settings export likewise never writes the password, and import likewise keeps the local password only when type, host, port and user name all match |
+| Key management → Only for the host it was added for | off | `KeyOptions.AddKeysToAgentRestrictDestination`; clickable and effective only while “Add keys to the agent automatically” is on. After a successful authentication `SshConnectionAssembler` builds a one-hop destination constraint from this connection's host key and hands it to `SshAgentKeyLoader`; a refusal by the agent is only logged and the key is never re-added without the constraint; when no constraint can be built the key is not added. Exported / imported and synced with the “Key management” category |
+
+Both are new fields; older settings load with the defaults, so no migration is needed. The per-connection “Connect through TLS” lives in the connection profile (`SshSessionOptions`), not in settings; see the “SSH options” part of the [interaction and UI specs](interaction-and-ui-specs.md).
