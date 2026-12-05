@@ -153,6 +153,9 @@ Credentials =
 ];
 ```
 
+Kerberos 域环境里加一条 `new GssApiCredential()`：用当前登录用户已有的票据（Windows 域登录，或 `kinit` 之后），服务主体默认 `host@拨号主机名`，
+KDC 登记的是别的名字时传 `new GssApiCredential("srv01.corp.example")`；`AllowDelegation = true` 才委派票据（默认关）。没有票据时这一条记为跳过、不向服务端发请求（spec/04 §10）。
+
 `LoadAsync` 交回的是 `InMemorySshSigner`：它在内存里持有私钥，**释放时销毁**，所以用 `using` 接住 ——
 Ed25519 的种子由它自己清零，RSA / ECDSA 的私钥随 BCL 的密钥对象一起释放。
 连接只在认证期间用它，连上之后就可以释放。

@@ -156,6 +156,9 @@ Credentials =
 ];
 ```
 
+In a Kerberos domain, add `new GssApiCredential()`: it uses the ticket the logged-in user already holds (a Windows domain logon, or after `kinit`), with the service principal defaulting to `host@<dial host>`;
+pass `new GssApiCredential("srv01.corp.example")` when the KDC registers another name, and set `AllowDelegation = true` to delegate the ticket (off by default). Without a ticket the credential is recorded as skipped and nothing is sent to the server (spec/04 §10).
+
 `LoadAsync` returns an `InMemorySshSigner`: it holds the private key in memory and **destroys it on dispose**, so take it with `using` —
 it zeroes the Ed25519 seed itself, and RSA / ECDSA private keys are released together with the BCL key objects.
 The connection only needs it during authentication; once connected it can be disposed.
