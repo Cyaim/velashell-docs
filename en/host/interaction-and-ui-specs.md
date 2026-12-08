@@ -1283,14 +1283,14 @@ Tabs and file rows likewise have their own context menus (see the corresponding 
 
 ## 13. New Connection and Password Verification Flow
 
-### 13.1 New Connection Dialog (design “New Connection v2”, 8 frames; card 880×664)
+### 13.1 New Connection Dialog (design “New Connection v2”, 8 frames; card 920×688)
 
 Since 2026-09-30 the dialog is a “protocol rail on the left + paged form on the right” instead of “one long form + an
 ‘Advanced options’ fold in the footer”: expanded, the SSH form ran to some thirty rows and could only scroll inside the
 768 cap, and the horizontal protocol tabs no longer fit a 500-wide window once a few plugin protocols were installed.
 
 - **Title bar** (28, as in §2): a 15px plug line icon (accent) + the 13px title “New Connection” + a 27×27 × at the top right (close hovers system red, clipped to the card's rounded corner).
-  The dialog has a **fixed size** (card 880×664; the XAML says 912×696 in Windows terms, including the margin outside the card; the width is set by the authentication row: seven equal segments, and the longest, “Tailscale SSH”, must fit whole — at 760 it was clipped to “Tailscale S”),
+  The dialog has a **fixed size** (card 920×688; the XAML says 952×720 in Windows terms, including the margin outside the card; the width is set by the authentication row: seven equal segments, and the longest, “Tailscale SSH”, must fit whole — the UI font is the bundled Inter, in which it is about 71px wide at 11px medium weight; at 760 it was clipped to “Tailscale S”, and at 880 it was still about 2px short),
   so it no longer grows and shrinks as you switch pages; no maximize.
 - **Protocol rail on the left (188, `bg-sidebar`)**: a “Built-in” group with `SSH` / `SFTP` / `FTP`, each with a small
   kind label on the right (terminal / files); a “Plugins” group (with its count next to the heading) listing the
