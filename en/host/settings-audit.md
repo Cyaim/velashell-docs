@@ -878,6 +878,8 @@ Local terminals used to start with `%USERPROFILE%` as `lpCurrentDirectory`, with
 
 ### 2026-12-02 Twenty-fifth batch (local terminal: run as administrator)
 
+> Removed on 2026-12-08: the feature moved into the Elevated Terminal plugin; see "2026-12-08 removed" at the end of this document.
+
 Issue #854 asks for administrator local terminals for CMD / PowerShell without turning elevation on machine-wide the way Windows 11 `sudo` does. Each administrator tab gets its own host process elevated through UAC (`VelaShell.ElevatedPty`); VelaShell itself and the other tabs keep normal rights. How it works: `src/VelaShell.ElevatedPty/README.md` in the host repository. This batch adds one switch under Settings → Terminal → Local terminal.
 
 | Setting | Default | Values | Notes |
@@ -911,3 +913,12 @@ The **Tab prioritizes ghost completion** setting above (`TerminalBehavior.TabPri
 | Key management → Only for the host it was added for | off | `KeyOptions.AddKeysToAgentRestrictDestination`; clickable and effective only while “Add keys to the agent automatically” is on. After a successful authentication `SshConnectionAssembler` builds a one-hop destination constraint from this connection's host key and hands it to `SshAgentKeyLoader`; a refusal by the agent is only logged and the key is never re-added without the constraint; when no constraint can be built the key is not added. Exported / imported and synced with the “Key management” category |
 
 Both are new fields; older settings load with the defaults, so no migration is needed. The per-connection “Connect through TLS” lives in the connection profile (`SshSessionOptions`), not in settings; see the “SSH options” part of the [interaction and UI specs](interaction-and-ui-specs.md).
+
+### 2026-12-08 removed: Offer "Run as administrator" (administrator terminal moved into a plugin)
+
+The twenty-fifth batch's switch (`TerminalBehavior.ShowElevatedLocalShells`) is removed together with its settings-page row and `SettingsViewModel.HasElevatedLocalShells`. Reason: the Microsoft Store does not approve the `allowElevation` restricted capability in the package manifest, which blocked Store certification, so the administrator terminal moved into the `velashell.elevated-terminal` plugin (velashell-plugins) and the host no longer ships the `VelaShell.ElevatedPty` elevated host (host `plan.md` §405, §406).
+
+- **No replacement setting**: installing or enabling the plugin is the switch. Its entry point is the **Elevated Terminal** protocol under New connection; it is no longer listed in the ▾ menu or the Command Palette, so there is nothing to show or hide.
+- **Existing settings files**: the leftover field is ignored on read (the settings JSON does not reject unknown fields), so no migration is needed.
+- **Group Policy unchanged**: a DWORD `DisableElevatedLocalShell` ≠ 0 under `HKLM\SOFTWARE\Policies\VelaShell` or `HKCU\SOFTWARE\Policies\VelaShell` stops the plugin from registering its protocol. The key name is the same, so policies already deployed keep working; it is still not exported with settings and not cloud-synced.
+- **Isolation follows the protocol declaration**: the plugin declares SDK 2.2.3's `ProtocolFeatures.Elevated`, and the host treats the session as an administrator tab (no sync input, unreadable and unwritable by plugins and the AI, no command-block actions, no automatic connect on layout restore, skipped by auto-reconnect, shield on the tab header); see [Interaction and UI specs](interaction-and-ui-specs.md) and the [SDK reference](../sdk/sdk-reference.md).

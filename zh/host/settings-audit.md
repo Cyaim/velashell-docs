@@ -770,6 +770,8 @@ SSH 库早已实现主机证书与 `@cert-authority`([03-key-exchange.md](../ssh
 
 ### 2026-12-02 第二十五批(本地终端:以管理员身份运行)
 
+> 2026-12-08 起这一项已删除,功能搬进管理员终端插件,见本文末「2026-12-08 移除」一节。
+
 Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11 `sudo` 那样整机打开。实现是每个管理员标签一个经 UAC 提权的宿主进程(`VelaShell.ElevatedPty`),主程序与其它标签保持普通权限;原理见宿主仓库 `src/VelaShell.ElevatedPty/README.md`。这一批在「设置 → 终端 → 本地终端」加一个开关。
 
 | 设置项 | 默认 | 取值 | 说明 |
@@ -803,3 +805,12 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 | 密钥管理 → 只许用于登录加它的那台主机 | 关 | `KeyOptions.AddKeysToAgentRestrictDestination`;只在「自动加载密钥到 Agent」开着时可点、起作用。`SshConnectionAssembler` 认证成功后用这次连接的主机钥拼一跳目的地约束交给 `SshAgentKeyLoader`;agent 拒收只记日志、不去掉约束重加;拼不出约束时不加。随「密钥管理」分类导出 / 导入与云同步 |
 
 两项都是新增字段,老配置读入为默认值,无需迁移。每连接的「经 TLS 连接」在连接配置里(`SshSessionOptions`),不是设置项,见[交互与界面规格](交互与界面规格.md)「SSH 选项」。
+
+### 2026-12-08 移除「提供「以管理员身份运行」入口」(管理员终端搬进插件)
+
+第二十五批的开关(`TerminalBehavior.ShowElevatedLocalShells`)连同设置页那一行、`SettingsViewModel.HasElevatedLocalShells` 一起删除。原因:Microsoft Store 不批准包清单里的 `allowElevation` 受限能力,商店认证卡在这里;管理员终端整体搬进插件 `velashell.elevated-terminal`(velashell-plugins),宿主不再内置提权宿主 `VelaShell.ElevatedPty`(宿主 `plan.md` §405、§406)。
+
+- **没有替代的设置项**:插件装不装、启不启用就是开关;入口是「新建连接」里的「管理员终端」协议,不再列进「▾」菜单与命令面板,也就没有「列不列」可选。
+- **已有设置文件**:残留的这个字段读入时忽略(设置的 JSON 不拒收未知字段),不需要迁移。
+- **组策略照旧**:`HKLM\SOFTWARE\Policies\VelaShell` 或 `HKCU\SOFTWARE\Policies\VelaShell` 下 DWORD `DisableElevatedLocalShell` ≠ 0 时,插件不注册协议。键名没变,已经下发过的策略继续生效;它仍不进设置导出、不随云同步。
+- **隔离由协议声明驱动**:插件声明 SDK 2.2.3 的 `ProtocolFeatures.Elevated`,宿主据此把会话当管理员标签(不进同步输入、插件与 AI 读写不到、不列命令块动作、布局还原不自动连、自动重连跳过、标签头盾牌),见 [交互与界面规格](交互与界面规格.md) 与 [SDK 参考](../sdk/sdk-reference.md)。
