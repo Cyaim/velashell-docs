@@ -109,7 +109,7 @@ From top to bottom:
    - `ellipsis` (`oPsSE`): More (2026-10-09, joesdu/VelaShell#571). Top to bottom: Import connections from file… /
      Export all connections… / Save CSV import template… / Import sessions from another tool… ([session import](session-import.md))
      — divider — Sort groups by name / Collapse all groups / Expand all groups. The first three, together with
-     "Import into this group / Export group / Export selected", are described in [session import](session-import.md) section 7;
+     "Import into this group / Export group / Export selected / Export connection", are described in [session import](session-import.md) section 7;
      "Export all connections" is disabled when there are no connections. The export dialog's format segments are VelaShell
      JSON / CSV spreadsheet / OpenSSH config (the third since 2026-10-24: `~/.ssh/config` Host blocks, SSH / SFTP only, no
      passwords). "Sort groups by name" is a one-off reorder
@@ -1210,6 +1210,7 @@ Right-click a session row in the sidebar to open it (200px, `bg-surface`, corner
 - Open in New Tab / Open in New Window
 - Edit Connection (opens the §13 form with fields prefilled)
 - Duplicate Connection / Copy IP/Domain (copies only the IP or domain typed into Host, trimmed, without port or username; hidden for connections with no host, such as some plugin protocols)
+- Export connection… (`file-down`, since 2026-12-08) — exports just this one, through the same export dialog as "Export group / Export all connections" ([session import](session-import.md) section 7; JSON / CSV / OpenSSH config, and JSON can carry passwords under a passphrase); the jump hosts it goes through come along automatically, and the suggested file name uses the connection's name (`velashell-<name>-<date>`). Use it to hand one machine's connection to someone without exporting everything and deleting the rest
 - Pin to Top / Unpin (the label follows the current state; a pinned row is hoisted to the very top of the tree, see §4)
 - Join Sync Group
 - Open SFTP
