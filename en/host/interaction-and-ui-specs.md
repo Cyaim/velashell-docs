@@ -1283,14 +1283,14 @@ Tabs and file rows likewise have their own context menus (see the corresponding 
 
 ## 13. New Connection and Password Verification Flow
 
-### 13.1 New Connection Dialog (design “New Connection v2”, 8 frames; card 760×664)
+### 13.1 New Connection Dialog (design “New Connection v2”, 8 frames; card 880×664)
 
 Since 2026-09-30 the dialog is a “protocol rail on the left + paged form on the right” instead of “one long form + an
 ‘Advanced options’ fold in the footer”: expanded, the SSH form ran to some thirty rows and could only scroll inside the
 768 cap, and the horizontal protocol tabs no longer fit a 500-wide window once a few plugin protocols were installed.
 
 - **Title bar** (28, as in §2): a 15px plug line icon (accent) + the 13px title “New Connection” + a 27×27 × at the top right (close hovers system red, clipped to the card's rounded corner).
-  The dialog has a **fixed size** (card 760×664; the XAML says 792×696 in Windows terms, including the margin outside the card),
+  The dialog has a **fixed size** (card 880×664; the XAML says 912×696 in Windows terms, including the margin outside the card; the width is set by the authentication row: seven equal segments, and the longest, “Tailscale SSH”, must fit whole — at 760 it was clipped to “Tailscale S”),
   so it no longer grows and shrinks as you switch pages; no maximize.
 - **Protocol rail on the left (188, `bg-sidebar`)**: a “Built-in” group with `SSH` / `SFTP` / `FTP`, each with a small
   kind label on the right (terminal / files); a “Plugins” group (with its count next to the heading) listing the
@@ -1655,7 +1655,7 @@ Since 2026-09-30 the dialog is a “protocol rail on the left + paged form on th
     (`SessionProfile.KeyStoreKey`: key store name, key name, machine-level or not, and the public key line recorded when the key was picked; not a secret, stored in plain text and synced; the public key is only for display and copying, and the key actually in the key store is what counts when connecting).
     - The sixth segment. Hidden on other platforms unless the profile already uses it (synced from Windows) — then it is selected anyway and the picker says “This profile signs with a key from a Windows key store, which this computer does not have. To connect from here, choose another authentication method.”
       The `UniformGrid` leaves no room for the hidden segment, so the other five still share the width evenly.
-    - When selected: the label “Key in the system key store” → a drop-down (first line the certificate subject or key name, second line in small monospace “location · type bits · SHA256 fingerprint · key name”, the location being Software key store / TPM / Smart card / another KSP's name, with “(machine)” for machine-level keys)
+    - When selected: the label “Key in the system key store” → a drop-down (first line the certificate subject or key name, second line in small monospace “location · type bits · SHA256 fingerprint · key name”, the location being Software key store / TPM / Smart card / another KSP's name, with “(machine)” for machine-level keys; orphan keys whose name is only a GUID and that no certificate refers to (the name generated when a PFX is loaded, left behind when the certificate was deleted or the process never released it) are not listed — certificates are looked up in the current user's and the machine's Personal and Certificate Enrollment Requests stores; if the profile stores exactly such a key it is still listed and selected, titled “Unnamed key · write time” (the CNG Modified property; just “Unnamed key” without it), with the GUID at the end of the second line)
       + a 32×32 refresh button (tooltip “List the keys again (after inserting a smart card or creating a key)”) + an outlined “Copy public key” button (tooltip: add it to the server's `~/.ssh/authorized_keys` first); a small monospace line under the drop-down repeats the selected key's details;
       with no keys at all, a grey line explains how to create one (RSA / ECDSA P-256 / 384 / 521 in the software key store, the TPM or a smart card, e.g. `New-SelfSignedCertificate -Provider "Microsoft Platform Crypto Provider"`);
       last a grey line “The private key never leaves the key store; this profile stores only which key to use. The TPM or a smart card may ask for a PIN when signing. Windows only.” (not during a session health check, which records “Needs credentials” instead, see §11C)
