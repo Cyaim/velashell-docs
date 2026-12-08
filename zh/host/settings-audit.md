@@ -777,7 +777,7 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 | 提供「以管理员身份运行」入口 | 开 | 开 / 关(`TerminalBehavior.ShowElevatedLocalShells`) | 关掉后「▾」菜单的「以管理员身份打开」一节、本地栏右键里的管理员项、命令面板的 `local.<id>.admin` 都不出现。只在本机真能提权时显示这一行 |
 
 - **消费者**:`MainWindowViewModel.ApplyShellPreferences` → `ShowElevatedLocalShells` / `VisibleElevatedLocalShellMenuItems`,并按它登记或撤下 `local.<id>.admin` 命令;设置保存后立即生效,不用重启。
-- **不显示这一行的情况**(`ElevatedShellSupport.GetAvailability()` 不是 `Available`,或者没有可信位置里的 PowerShell / CMD):非 Windows; VelaShell 本身已是管理员;宿主 exe 缺失;组策略禁用。Microsoft Store 版 PowerShell 7 的真实 `pwsh.exe` 位于受保护的 `WindowsApps` 包目录时算可信位置,执行别名不算;装到其它盘(`X:\WindowsApps\包全名`)的包另须包来源是部署服务(商店、系统或签名侧载,开发者模式注册的不算),且包目录与 `pwsh.exe` 归 SYSTEM / TrustedInstaller / Administrators 所有。提权宿主除了当前账号注册的包,还会自己列举系统盘的 `WindowsApps`,所以换另一个管理员账号过 UAC 时也找得到同一个包。
+- **不显示这一行的情况**(`ElevatedShellSupport.GetAvailability()` 不是 `Available`,或者没有可信位置里的 PowerShell / CMD):非 Windows; VelaShell 本身已是管理员;宿主 exe 缺失(Microsoft Store 版刻意不带:包清单不声明 `allowElevation`,商店不批准这项受限能力,`build/msix/Build-Msix.ps1` 打包时剔掉 `VelaShell.ElevatedPty.*`);组策略禁用。Microsoft Store 版 PowerShell 7 的真实 `pwsh.exe` 位于受保护的 `WindowsApps` 包目录时算可信位置,执行别名不算;装到其它盘(`X:\WindowsApps\包全名`)的包另须包来源是部署服务(商店、系统或签名侧载,开发者模式注册的不算),且包目录与 `pwsh.exe` 归 SYSTEM / TrustedInstaller / Administrators 所有。提权宿主除了当前账号注册的包,还会自己列举系统盘的 `WindowsApps`,所以换另一个管理员账号过 UAC 时也找得到同一个包。
 - **组策略不是设置项**:`HKLM\SOFTWARE\Policies\VelaShell` 或 `HKCU\SOFTWARE\Policies\VelaShell` 下 DWORD `DisableElevatedLocalShell` ≠ 0 时,入口与这个开关一起消失。它不进设置导出,也不随云同步 —— 企业禁用不能被用户的一份导入文件翻回来。
 - **默认开**:每个管理员标签都要在 UAC 上逐次确认,入口本身不提权;默认本地 Shell 只从普通 shell 里挑,「+」与快捷键永远不会弹 UAC。
 - **随设置同步**:在 `TerminalBehavior` 里,随「终端」分类导出 / 导入与云同步。
