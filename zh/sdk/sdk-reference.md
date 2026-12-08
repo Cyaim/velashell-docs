@@ -407,6 +407,7 @@ if (ctx.Ui.SupportsNotifications)
 | **2.1.7** | `ProtocolSettingGroup(Key, Label)` 与可选 `ProtocolSettingField.SelectionGroup`：同页 Boolean 字段的分组复选树；只影响呈现，不改变设置键值。空白键及非 Boolean 字段回落原编辑器。详见[开发指南 §5.14.1](../templates/dev-guide.md)。已正式发布，`apiLevel` 不变；2.1.6 包不包含此契约。 | 用到就要（`2.1.7`）；宿主、插件包引用已升级，RDP 清单的 `minSdkVersion` 已同步为 2.1.7。 |
 | **2.2.0** | 出站网络能力 `INetworkApi`(`ctx.Network`):`ConnectTcpAsync` 按宿主代理设置替插件建立 TCP,返回 `HostTcpConnection`(`Stream` / `ViaProxy` / 直连时的 `RemoteEndPoint`);选项 `TcpConnectOptions`(建立超时、`NoDelay`、keep-alive);代理不成立或握手失败抛 `NetworkProxyException`(`IOException`);测试替身 `FakeNetwork`。仅 `inProcess`。见[开发指南 §5.15](../templates/dev-guide.md)。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.0`);RDP、Telnet 插件已声明 |
 | **2.2.2** | 终端命令块动作:`ITerminalApi.SupportsCommandBlockActions` / `RegisterCommandBlockAction`、`CommandBlockActionDescriptor`(含 `FailedTitle`)、`TerminalCommandBlock`;RPC `terminal/blockAction/register` / `unregister` / `invoke`、`CommandBlockActionRegistration` / `TerminalCommandBlockInvocation`、握手 `SupportsCommandBlockActions`;测试替身 `FakeTerminal.ClickCommandBlockActionAsync`(§3.3h)。已正式发布,宿主与 AI 助手已接入。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.2`);AI 清单已声明 |
+| **TBD**(发版时替换) | 提权终端会话:`ProtocolFeatures.Elevated`。终端协议置这一位,宿主把它的会话当管理员标签:不进同步输入频道;其它插件与 AI 助手经 `ITerminalApi` 读写不到,命令块右键菜单不列插件动作;布局还原与布局模板不自动连接,等用户按 Enter 或点「重新连接」;标签头显示盾牌。UAC 被拒时 `ConnectAsync` 抛 `ProtocolConnectionException`。老宿主不认识这一位、不做隔离,所以用到它的插件必须把 `minSdkVersion` 写成这一版。由管理员终端插件(`velashell.elevated-terminal`)驱动。只增不改,`apiLevel` 不变。 | **必须**声明(版本发版时替换);管理员终端插件已声明 |
 
 ### 2.0 迁移
 
