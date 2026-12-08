@@ -221,7 +221,7 @@ SDK 2.1.9 新增的下载 `ApprovalContext` 与 MCP 自动批准例外见 [§3.3
 
 **契约已随 SDK 2.2.2 正式发布，VelaShell 宿主（进程内与隔离模式）与 AI 助手已接入。** 用到它的插件要声明 `minSdkVersion: 2.2.2`。只增不改，`apiLevel` 不变。
 
-插件往终端侧栏的 OSC 133 命令块右键菜单里登记一项；用户右键一条命令块、点了它，宿主把那一块的快照交给插件。第一个用户是 AI 助手的「交给 AI 分析」（[交互规格 §5.2.2](../host/交互与界面规格.md)）。插件激活着时这一项才在菜单里；管理员身份的本地终端上宿主不列任何插件动作（插件本来就读不到那种标签）。
+插件往终端侧栏的 OSC 133 命令块右键菜单里登记一项；用户右键一条命令块、点了它，宿主把那一块的快照交给插件。第一个用户是 AI 助手的「交给 AI 分析」（[交互规格 §5.2.2](../host/交互与界面规格.md)）。插件激活着时这一项才在菜单里；声明了 `ProtocolFeatures.Elevated` 的会话（管理员终端插件）上宿主不列任何插件动作（插件本来就读不到那种标签）。
 
 - `ITerminalApi.SupportsCommandBlockActions` 默认 `false`；不支持时 `RegisterCommandBlockAction` 抛 `NotSupportedException`。
 - `RegisterCommandBlockAction(CommandBlockActionDescriptor)` 返回 `IDisposable`，释放即撤下，插件停用时宿主一并撤下；同 id 再登记替换前一份（语言切换时改文字）。`Id` 必须以 `插件id.` 开头，否则抛 `ArgumentException`。`Title` 是菜单文字，`FailedTitle`（可选）在块已知失败时替换它。`ExecuteAsync(TerminalCommandBlock, CancellationToken)` 在后台线程调用，异常记入插件日志。
@@ -407,6 +407,7 @@ if (ctx.Ui.SupportsNotifications)
 | **2.1.7** | `ProtocolSettingGroup(Key, Label)` 与可选 `ProtocolSettingField.SelectionGroup`：同页 Boolean 字段的分组复选树；只影响呈现，不改变设置键值。空白键及非 Boolean 字段回落原编辑器。详见[开发指南 §5.14.1](../templates/dev-guide.md)。已正式发布，`apiLevel` 不变；2.1.6 包不包含此契约。 | 用到就要（`2.1.7`）；宿主、插件包引用已升级，RDP 清单的 `minSdkVersion` 已同步为 2.1.7。 |
 | **2.2.0** | 出站网络能力 `INetworkApi`(`ctx.Network`):`ConnectTcpAsync` 按宿主代理设置替插件建立 TCP,返回 `HostTcpConnection`(`Stream` / `ViaProxy` / 直连时的 `RemoteEndPoint`);选项 `TcpConnectOptions`(建立超时、`NoDelay`、keep-alive);代理不成立或握手失败抛 `NetworkProxyException`(`IOException`);测试替身 `FakeNetwork`。仅 `inProcess`。见[开发指南 §5.15](../templates/dev-guide.md)。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.0`);RDP、Telnet 插件已声明 |
 | **2.2.2** | 终端命令块动作:`ITerminalApi.SupportsCommandBlockActions` / `RegisterCommandBlockAction`、`CommandBlockActionDescriptor`(含 `FailedTitle`)、`TerminalCommandBlock`;RPC `terminal/blockAction/register` / `unregister` / `invoke`、`CommandBlockActionRegistration` / `TerminalCommandBlockInvocation`、握手 `SupportsCommandBlockActions`;测试替身 `FakeTerminal.ClickCommandBlockActionAsync`(§3.3h)。已正式发布,宿主与 AI 助手已接入。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.2`);AI 清单已声明 |
+| **2.2.3** | 提权终端会话:`ProtocolFeatures.Elevated`。终端协议置这一位,宿主把它的会话当管理员标签:不进同步输入频道;其它插件与 AI 助手经 `ITerminalApi` 读写不到,命令块右键菜单不列插件动作;布局还原与布局模板不自动连接,等用户按 Enter 或点「重新连接」;标签头显示盾牌。UAC 被拒时 `ConnectAsync` 抛 `ProtocolConnectionException`。老宿主不认识这一位、不做隔离,所以用到它的插件必须把 `minSdkVersion` 写成这一版。由管理员终端插件(`velashell.elevated-terminal`)驱动。只增不改,`apiLevel` 不变。 | **必须**声明 `minSdkVersion: 2.2.3`;管理员终端插件已声明 |
 
 ### 2.0 迁移
 

@@ -770,6 +770,8 @@ SSH 库早已实现主机证书与 `@cert-authority`([03-key-exchange.md](../ssh
 
 ### 2026-12-02 第二十五批(本地终端:以管理员身份运行)
 
+> 2026-12-08 起这一项已删除,功能搬进管理员终端插件,见本文末「2026-12-08 移除」一节。
+
 Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11 `sudo` 那样整机打开。实现是每个管理员标签一个经 UAC 提权的宿主进程(`VelaShell.ElevatedPty`),主程序与其它标签保持普通权限;原理见宿主仓库 `src/VelaShell.ElevatedPty/README.md`。这一批在「设置 → 终端 → 本地终端」加一个开关。
 
 | 设置项 | 默认 | 取值 | 说明 |
@@ -777,7 +779,7 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 | 提供「以管理员身份运行」入口 | 开 | 开 / 关(`TerminalBehavior.ShowElevatedLocalShells`) | 关掉后「▾」菜单的「以管理员身份打开」一节、本地栏右键里的管理员项、命令面板的 `local.<id>.admin` 都不出现。只在本机真能提权时显示这一行 |
 
 - **消费者**:`MainWindowViewModel.ApplyShellPreferences` → `ShowElevatedLocalShells` / `VisibleElevatedLocalShellMenuItems`,并按它登记或撤下 `local.<id>.admin` 命令;设置保存后立即生效,不用重启。
-- **不显示这一行的情况**(`ElevatedShellSupport.GetAvailability()` 不是 `Available`,或者没有可信位置里的 PowerShell / CMD):非 Windows; VelaShell 本身已是管理员;宿主 exe 缺失;组策略禁用。Microsoft Store 版 PowerShell 7 的真实 `pwsh.exe` 位于受保护的 `WindowsApps` 包目录时算可信位置,执行别名不算;装到其它盘(`X:\WindowsApps\包全名`)的包另须包来源是部署服务(商店、系统或签名侧载,开发者模式注册的不算),且包目录与 `pwsh.exe` 归 SYSTEM / TrustedInstaller / Administrators 所有。提权宿主除了当前账号注册的包,还会自己列举系统盘的 `WindowsApps`,所以换另一个管理员账号过 UAC 时也找得到同一个包。
+- **不显示这一行的情况**(`ElevatedShellSupport.GetAvailability()` 不是 `Available`,或者没有可信位置里的 PowerShell / CMD):非 Windows; VelaShell 本身已是管理员;宿主 exe 缺失(Microsoft Store 版刻意不带:包清单不声明 `allowElevation`,商店不批准这项受限能力,`build/msix/Build-Msix.ps1` 打包时剔掉 `VelaShell.ElevatedPty.*`);组策略禁用。Microsoft Store 版 PowerShell 7 的真实 `pwsh.exe` 位于受保护的 `WindowsApps` 包目录时算可信位置,执行别名不算;装到其它盘(`X:\WindowsApps\包全名`)的包另须包来源是部署服务(商店、系统或签名侧载,开发者模式注册的不算),且包目录与 `pwsh.exe` 归 SYSTEM / TrustedInstaller / Administrators 所有。提权宿主除了当前账号注册的包,还会自己列举系统盘的 `WindowsApps`,所以换另一个管理员账号过 UAC 时也找得到同一个包。
 - **组策略不是设置项**:`HKLM\SOFTWARE\Policies\VelaShell` 或 `HKCU\SOFTWARE\Policies\VelaShell` 下 DWORD `DisableElevatedLocalShell` ≠ 0 时,入口与这个开关一起消失。它不进设置导出,也不随云同步 —— 企业禁用不能被用户的一份导入文件翻回来。
 - **默认开**:每个管理员标签都要在 UAC 上逐次确认,入口本身不提权;默认本地 Shell 只从普通 shell 里挑,「+」与快捷键永远不会弹 UAC。
 - **随设置同步**:在 `TerminalBehavior` 里,随「终端」分类导出 / 导入与云同步。
@@ -803,3 +805,12 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 | 密钥管理 → 只许用于登录加它的那台主机 | 关 | `KeyOptions.AddKeysToAgentRestrictDestination`;只在「自动加载密钥到 Agent」开着时可点、起作用。`SshConnectionAssembler` 认证成功后用这次连接的主机钥拼一跳目的地约束交给 `SshAgentKeyLoader`;agent 拒收只记日志、不去掉约束重加;拼不出约束时不加。随「密钥管理」分类导出 / 导入与云同步 |
 
 两项都是新增字段,老配置读入为默认值,无需迁移。每连接的「经 TLS 连接」在连接配置里(`SshSessionOptions`),不是设置项,见[交互与界面规格](交互与界面规格.md)「SSH 选项」。
+
+### 2026-12-08 移除「提供「以管理员身份运行」入口」(管理员终端搬进插件)
+
+第二十五批的开关(`TerminalBehavior.ShowElevatedLocalShells`)连同设置页那一行、`SettingsViewModel.HasElevatedLocalShells` 一起删除。原因:Microsoft Store 不批准包清单里的 `allowElevation` 受限能力,商店认证卡在这里;管理员终端整体搬进插件 `velashell.elevated-terminal`(velashell-plugins),宿主不再内置提权宿主 `VelaShell.ElevatedPty`(宿主 `plan.md` §405、§406)。
+
+- **没有替代的设置项**:插件装不装、启不启用就是开关;入口是「新建连接」里的「管理员终端」协议,不再列进「▾」菜单与命令面板,也就没有「列不列」可选。
+- **已有设置文件**:残留的这个字段读入时忽略(设置的 JSON 不拒收未知字段),不需要迁移。
+- **组策略照旧**:`HKLM\SOFTWARE\Policies\VelaShell` 或 `HKCU\SOFTWARE\Policies\VelaShell` 下 DWORD `DisableElevatedLocalShell` ≠ 0 时,插件不注册协议。键名没变,已经下发过的策略继续生效;它仍不进设置导出、不随云同步。
+- **隔离由协议声明驱动**:插件声明 SDK 2.2.3 的 `ProtocolFeatures.Elevated`,宿主据此把会话当管理员标签(不进同步输入、插件与 AI 读写不到、不列命令块动作、布局还原不自动连、自动重连跳过、标签头盾牌),见 [交互与界面规格](交互与界面规格.md) 与 [SDK 参考](../sdk/sdk-reference.md)。
