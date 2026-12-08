@@ -242,7 +242,7 @@ jobs:
 不想每次发版都手动上传,可以让 GitHub Actions 直接把 `.vpx` 推进商店。用的是**可信发布**
 (与 PyPI 的 Trusted Publishing 同一机制):CI 里**不存任何商店密钥**,而是向 GitHub 申请一枚
 只对这次运行有效、几分钟即过期的 OIDC 令牌,商店核对令牌里的仓库、工作流与环境是不是你登记过的。
-包推进去之后照样进隔离区、过签名校验与病毒扫描,与手动上传完全一样。
+包推进去之后照样进隔离区、过签名校验、内容检查与病毒扫描,与手动上传完全一样 —— 可信发布放宽的只是「谁能把包交进来」,不豁免任何检测:包里有 `.exe` 之类商店拒收的文件,经 CI 推也一样被拒。
 
 **一次性准备:**
 
@@ -298,7 +298,7 @@ jobs:
 | `401` | 令牌无效,常见原因是 `audience` 不是 `velashell-market`,或 job 缺了 `id-token: write` |
 
 `audience` 以商店「可信发布」抽屉里显示的为准(自行部署的商店可能改过)。
-第一方插件仓库 velashell-plugins 的发布流水线用的就是这套,见它的 `.github/workflows/release.yml` 里的 `publish-market` 任务。
+第一方插件仓库 velashell-plugins 的发布流水线用的就是这套,见它的 `.github/workflows/release.yml` 里的 `publish-market` 任务。其中 `MARKET_EXCLUDED_PLUGINS` 列出的插件不推商店、只挂在 Release 上:目前只有管理员终端(`velashell.elevated-terminal`),它的包里带提权宿主 `.exe`。
 
 ---
 
