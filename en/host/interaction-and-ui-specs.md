@@ -109,7 +109,7 @@ From top to bottom:
    - `ellipsis` (`oPsSE`): More (2026-10-09, joesdu/VelaShell#571). Top to bottom: Import connections from file… /
      Export all connections… / Save CSV import template… / Import sessions from another tool… ([session import](session-import.md))
      — divider — Sort groups by name / Collapse all groups / Expand all groups. The first three, together with
-     "Import into this group / Export group / Export selected", are described in [session import](session-import.md) section 7;
+     "Import into this group / Export group / Export selected / Export connection", are described in [session import](session-import.md) section 7;
      "Export all connections" is disabled when there are no connections. The export dialog's format segments are VelaShell
      JSON / CSV spreadsheet / OpenSSH config (the third since 2026-10-24: `~/.ssh/config` Host blocks, SSH / SFTP only, no
      passwords). "Sort groups by name" is a one-off reorder
@@ -1210,6 +1210,7 @@ Right-click a session row in the sidebar to open it (200px, `bg-surface`, corner
 - Open in New Tab / Open in New Window
 - Edit Connection (opens the §13 form with fields prefilled)
 - Duplicate Connection / Copy IP/Domain (copies only the IP or domain typed into Host, trimmed, without port or username; hidden for connections with no host, such as some plugin protocols)
+- Export connection… (`file-down`, since 2026-12-08) — exports just this one, through the same export dialog as "Export group / Export all connections" ([session import](session-import.md) section 7; JSON / CSV / OpenSSH config, and JSON can carry passwords under a passphrase); the jump hosts it goes through come along automatically, and the suggested file name uses the connection's name (`velashell-<name>-<date>`). Use it to hand one machine's connection to someone without exporting everything and deleting the rest
 - Pin to Top / Unpin (the label follows the current state; a pinned row is hoisted to the very top of the tree, see §4)
 - Join Sync Group
 - Open SFTP
@@ -1283,14 +1284,14 @@ Tabs and file rows likewise have their own context menus (see the corresponding 
 
 ## 13. New Connection and Password Verification Flow
 
-### 13.1 New Connection Dialog (design “New Connection v2”, 8 frames; card 880×664)
+### 13.1 New Connection Dialog (design “New Connection v2”, 8 frames; card 920×688)
 
 Since 2026-09-30 the dialog is a “protocol rail on the left + paged form on the right” instead of “one long form + an
 ‘Advanced options’ fold in the footer”: expanded, the SSH form ran to some thirty rows and could only scroll inside the
 768 cap, and the horizontal protocol tabs no longer fit a 500-wide window once a few plugin protocols were installed.
 
 - **Title bar** (28, as in §2): a 15px plug line icon (accent) + the 13px title “New Connection” + a 27×27 × at the top right (close hovers system red, clipped to the card's rounded corner).
-  The dialog has a **fixed size** (card 880×664; the XAML says 912×696 in Windows terms, including the margin outside the card; the width is set by the authentication row: seven equal segments, and the longest, “Tailscale SSH”, must fit whole — at 760 it was clipped to “Tailscale S”),
+  The dialog has a **fixed size** (card 920×688; the XAML says 952×720 in Windows terms, including the margin outside the card; the width is set by the authentication row: seven equal segments, and the longest, “Tailscale SSH”, must fit whole — the UI font is the bundled Inter, in which it is about 71px wide at 11px medium weight; at 760 it was clipped to “Tailscale S”, and at 880 it was still about 2px short),
   so it no longer grows and shrinks as you switch pages; no maximize.
 - **Protocol rail on the left (188, `bg-sidebar`)**: a “Built-in” group with `SSH` / `SFTP` / `FTP`, each with a small
   kind label on the right (terminal / files); a “Plugins” group (with its count next to the heading) listing the

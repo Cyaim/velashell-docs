@@ -234,7 +234,7 @@ two hundred devices in Excel and importing them in one go.
 
 Every entry point is in the explorer: "Import connections from file… / Export all connections… / Save CSV
 import template…" in the "More" menu, "Export group… / Import into this group…" on a group's context menu,
-and "Export selected…" on the multi-select menu (UI details in
+"Export selected…" on the multi-select menu, and "Export connection…" on a connection's context menu, which exports just that one along with its jump hosts (UI details in
 [interaction-and-ui-specs.md](interaction-and-ui-specs.md) §3 and §12).
 
 ### 7.1 Two formats
