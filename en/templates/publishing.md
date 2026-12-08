@@ -247,8 +247,10 @@ If you don't want to upload by hand on every release, let GitHub Actions push th
 marketplace directly. This uses **trusted publishing** (the same mechanism as PyPI's Trusted Publishing):
 CI holds **no marketplace secret at all**. It asks GitHub for an OIDC token that is valid only for this run
 and expires within minutes, and the marketplace checks that the repository, workflow and environment in
-that token match what you registered. The package then goes through quarantine, signature checks and the
-virus scan exactly like a manual upload.
+that token match what you registered. The package then goes through quarantine, signature checks, content
+checks and the virus scan exactly like a manual upload: trusted publishing only relaxes *who may hand the
+package in* and exempts it from no check, so a package with a file the marketplace rejects (an `.exe`, say)
+is rejected via CI just the same.
 
 **One-time setup:**
 
@@ -309,7 +311,9 @@ virus scan exactly like a manual upload.
 
 The authoritative `audience` is the one shown in the marketplace's "Trusted publishing" drawer (a self-hosted
 marketplace may have changed it). The first-party plugin repository velashell-plugins uses exactly this; see
-the `publish-market` job in its `.github/workflows/release.yml`.
+the `publish-market` job in its `.github/workflows/release.yml`. Plugins listed in that job's
+`MARKET_EXCLUDED_PLUGINS` are not pushed to the marketplace and are only attached to the Release: currently
+just the Elevated Terminal (`velashell.elevated-terminal`), whose package carries the elevation host `.exe`.
 
 ---
 
