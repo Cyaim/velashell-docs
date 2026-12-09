@@ -822,4 +822,4 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 - **已有设置文件**:字段名没变。1.9.8 读入时忽略、但从未删掉的值重新生效;1.9.8 里新写出的设置文件没有这个字段,读入为默认值(开)。不需要迁移。
 - **商店版**:按是否以商店包身份运行整个关掉(`ElevatedShellAvailability.PackagedApp`,与商店版不做应用内更新同一个判据),这一行不出现、入口也不出现。便携版与 exe 安装版照第二十五批。
 - **组策略照旧**:`DisableElevatedLocalShell` ≠ 0 时入口与这一行都不出现。
-- **插件不能再提供提权会话**:SDK 下一版(apiLevel 3)删掉 `ProtocolFeatures.Elevated`,宿主拒绝注册仍声明这一位(`1 << 8`)的协议,见 [SDK 参考](../sdk/sdk-reference.md)。
+- **插件不能再提供提权会话**:SDK 3.0.0(apiLevel 3)删掉 `ProtocolFeatures.Elevated`,宿主拒绝注册仍声明这一位(`1 << 8`)的协议,见 [SDK 参考](../sdk/sdk-reference.md)。
