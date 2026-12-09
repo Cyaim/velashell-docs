@@ -311,9 +311,7 @@ is rejected via CI just the same.
 
 The authoritative `audience` is the one shown in the marketplace's "Trusted publishing" drawer (a self-hosted
 marketplace may have changed it). The first-party plugin repository velashell-plugins uses exactly this; see
-the `publish-market` job in its `.github/workflows/release.yml`. Plugins listed in that job's
-`MARKET_EXCLUDED_PLUGINS` are not pushed to the marketplace and are only attached to the Release: currently
-just the Elevated Terminal (`velashell.elevated-terminal`), whose package carries the elevation host `.exe`.
+the `publish-market` job in its `.github/workflows/release.yml`.
 
 ---
 

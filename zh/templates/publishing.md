@@ -298,7 +298,7 @@ jobs:
 | `401` | 令牌无效,常见原因是 `audience` 不是 `velashell-market`,或 job 缺了 `id-token: write` |
 
 `audience` 以商店「可信发布」抽屉里显示的为准(自行部署的商店可能改过)。
-第一方插件仓库 velashell-plugins 的发布流水线用的就是这套,见它的 `.github/workflows/release.yml` 里的 `publish-market` 任务。其中 `MARKET_EXCLUDED_PLUGINS` 列出的插件不推商店、只挂在 Release 上:目前只有管理员终端(`velashell.elevated-terminal`),它的包里带提权宿主 `.exe`。
+第一方插件仓库 velashell-plugins 的发布流水线用的就是这套,见它的 `.github/workflows/release.yml` 里的 `publish-market` 任务。
 
 ---
 
