@@ -878,7 +878,7 @@ Local terminals used to start with `%USERPROFILE%` as `lpCurrentDirectory`, with
 
 ### 2026-12-02 Twenty-fifth batch (local terminal: run as administrator)
 
-> Removed on 2026-12-08: the feature moved into the Elevated Terminal plugin; see "2026-12-08 removed" at the end of this document.
+> Removed on 2026-12-08 (the feature moved into the Elevated Terminal plugin) and restored on 2026-12-09; see "2026-12-08 removed" and "2026-12-09 restored" at the end of this document.
 
 Issue #854 asks for administrator local terminals for CMD / PowerShell without turning elevation on machine-wide the way Windows 11 `sudo` does. Each administrator tab gets its own host process elevated through UAC (`VelaShell.ElevatedPty`); VelaShell itself and the other tabs keep normal rights. How it works: `src/VelaShell.ElevatedPty/README.md` in the host repository. This batch adds one switch under Settings → Terminal → Local terminal.
 
@@ -922,3 +922,12 @@ The twenty-fifth batch's switch (`TerminalBehavior.ShowElevatedLocalShells`) is 
 - **Existing settings files**: the leftover field is ignored on read (the settings JSON does not reject unknown fields), so no migration is needed.
 - **Group Policy unchanged**: a DWORD `DisableElevatedLocalShell` ≠ 0 under `HKLM\SOFTWARE\Policies\VelaShell` or `HKCU\SOFTWARE\Policies\VelaShell` stops the plugin from registering its protocol. The key name is the same, so policies already deployed keep working; it is still not exported with settings and not cloud-synced.
 - **Isolation follows the protocol declaration**: the plugin declares SDK 2.2.3's `ProtocolFeatures.Elevated`, and the host treats the session as an administrator tab (no sync input, unreadable and unwritable by plugins and the AI, no command-block actions, no automatic connect on layout restore, skipped by auto-reconnect, shield on the tab header); see [Interaction and UI specs](interaction-and-ui-specs.md) and the [SDK reference](../sdk/sdk-reference.md).
+
+### 2026-12-09 restored: Offer "Run as administrator" (administrator terminal built in again)
+
+The plugin model did not work out: the administrator terminal is back inside the host and the `velashell.elevated-terminal` plugin has been withdrawn (host `plan.md` §408). The twenty-fifth batch's switch returns unchanged: `TerminalBehavior.ShowElevatedLocalShells` (default on), its settings-page row, and `SettingsViewModel.HasElevatedLocalShells`.
+
+- **Existing settings files**: the field name is unchanged. Values that 1.9.8 ignored on read but never removed take effect again; settings files newly written by 1.9.8 lack the field and load with the default (on). No migration is needed.
+- **Store version**: the feature is turned off by whether VelaShell runs with Store package identity (`ElevatedShellAvailability.PackagedApp`, the same test that turns off in-app updates there), so neither this row nor the entry points appear. The portable and exe installer builds behave as in the twenty-fifth batch.
+- **Group Policy unchanged**: with `DisableElevatedLocalShell` ≠ 0 the entry points and this row are hidden.
+- **Plugins can no longer provide elevated sessions**: the next SDK (apiLevel 3) removes `ProtocolFeatures.Elevated`, and the host refuses to register any protocol that still declares that bit (`1 << 8`); see the [SDK reference](../sdk/sdk-reference.md).

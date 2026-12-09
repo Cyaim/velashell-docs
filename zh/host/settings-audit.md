@@ -770,7 +770,7 @@ SSH 库早已实现主机证书与 `@cert-authority`([03-key-exchange.md](../ssh
 
 ### 2026-12-02 第二十五批(本地终端:以管理员身份运行)
 
-> 2026-12-08 起这一项已删除,功能搬进管理员终端插件,见本文末「2026-12-08 移除」一节。
+> 2026-12-08 删除过一次(功能搬进管理员终端插件),2026-12-09 恢复,见本文末「2026-12-08 移除」与「2026-12-09 恢复」两节。
 
 Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11 `sudo` 那样整机打开。实现是每个管理员标签一个经 UAC 提权的宿主进程(`VelaShell.ElevatedPty`),主程序与其它标签保持普通权限;原理见宿主仓库 `src/VelaShell.ElevatedPty/README.md`。这一批在「设置 → 终端 → 本地终端」加一个开关。
 
@@ -814,3 +814,12 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 - **已有设置文件**:残留的这个字段读入时忽略(设置的 JSON 不拒收未知字段),不需要迁移。
 - **组策略照旧**:`HKLM\SOFTWARE\Policies\VelaShell` 或 `HKCU\SOFTWARE\Policies\VelaShell` 下 DWORD `DisableElevatedLocalShell` ≠ 0 时,插件不注册协议。键名没变,已经下发过的策略继续生效;它仍不进设置导出、不随云同步。
 - **隔离由协议声明驱动**:插件声明 SDK 2.2.3 的 `ProtocolFeatures.Elevated`,宿主据此把会话当管理员标签(不进同步输入、插件与 AI 读写不到、不列命令块动作、布局还原不自动连、自动重连跳过、标签头盾牌),见 [交互与界面规格](交互与界面规格.md) 与 [SDK 参考](../sdk/sdk-reference.md)。
+
+### 2026-12-09 恢复「提供「以管理员身份运行」入口」(管理员终端回到内置)
+
+插件模式走不通,管理员终端回到宿主内置,插件 `velashell.elevated-terminal` 下架(宿主 `plan.md` §408)。第二十五批的开关原样回来:`TerminalBehavior.ShowElevatedLocalShells`(默认开)、设置页那一行与 `SettingsViewModel.HasElevatedLocalShells`。
+
+- **已有设置文件**:字段名没变。1.9.8 读入时忽略、但从未删掉的值重新生效;1.9.8 里新写出的设置文件没有这个字段,读入为默认值(开)。不需要迁移。
+- **商店版**:按是否以商店包身份运行整个关掉(`ElevatedShellAvailability.PackagedApp`,与商店版不做应用内更新同一个判据),这一行不出现、入口也不出现。便携版与 exe 安装版照第二十五批。
+- **组策略照旧**:`DisableElevatedLocalShell` ≠ 0 时入口与这一行都不出现。
+- **插件不能再提供提权会话**:SDK 下一版(apiLevel 3)删掉 `ProtocolFeatures.Elevated`,宿主拒绝注册仍声明这一位(`1 << 8`)的协议,见 [SDK 参考](../sdk/sdk-reference.md)。
