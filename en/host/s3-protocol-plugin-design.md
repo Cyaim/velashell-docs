@@ -72,6 +72,8 @@ Once the scope was redrawn to the protocol's actual size (116 operations), the s
 | Licence | — | Apache-2.0, compatible with this repository's AGPL-3.0 + commercial dual licence |
 | Cost | — | Two more assemblies (AWSSDK.S3 + AWSSDK.Core, about 1 MB each) |
 
+**net11.0 packaging note**: The `net11.0` dependency group in `AWSSDK.Core 4.1.2` omits `System.IO.Hashing`, but the AWS SDK checksum path still loads `System.IO.Hashing.Crc32`. The S3 plugin and its test project must therefore reference `System.IO.Hashing 11.0.0` explicitly; that assembly is shipped with the plugin, not the host.
+
 **Lesson**: a dependency trade-off must start by measuring the protocol surface; only then talk about "two hundred
 lines vs. one package". The earlier comparison had the wrong denominator.
 
