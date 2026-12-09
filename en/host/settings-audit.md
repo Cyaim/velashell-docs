@@ -931,3 +931,19 @@ The plugin model did not work out: the administrator terminal is back inside the
 - **Store version**: the feature is turned off by whether VelaShell runs with Store package identity (`ElevatedShellAvailability.PackagedApp`, the same test that turns off in-app updates there), so neither this row nor the entry points appear. The portable and exe installer builds behave as in the twenty-fifth batch.
 - **Group Policy unchanged**: with `DisableElevatedLocalShell` ≠ 0 the entry points and this row are hidden.
 - **Plugins can no longer provide elevated sessions**: SDK 3.0.0 (apiLevel 3) removes `ProtocolFeatures.Elevated`, and the host refuses to register any protocol that still declares that bit (`1 << 8`); see the [SDK reference](../sdk/sdk-reference.md).
+
+### 2026-12-09 Twenty-sixth batch (local terminals on Linux / macOS)
+
+Local terminals used to be Windows ConPTY only; on Linux / macOS all the entry points and Settings → Terminal → Local terminal were hidden. This batch creates a pseudo-terminal on Unix (`/dev/ptmx` + `posix_spawn`, `UnixPtyShellStream`) and reuses the same entry points, settings page, layout restore and layout templates; see host `plan.md` §410 for how it works. No setting fields were added; the existing ones mean the following on Unix:
+
+| Setting | Default | Values on Linux / macOS | Notes |
+| --- | --- | --- | --- |
+| Default local shell | Automatic (= login shell) | Empty / `zsh` / `bash` / `fish` / `pwsh` / `nu`, or the login shell's file name (such as `dash`) (`TerminalBehavior.DefaultLocalShellId`) | The Id is the executable's file name; `pwsh` shares its Id with Windows, so a synced value still matches. A `cmd` / `wsl` value synced from Windows that does not exist here reads as Automatic and the setting is not rewritten |
+| Startup directory | Empty (= home folder) | Absolute path / `~` / `~/…` / relative path (under home) (`TerminalBehavior.LocalShellStartupDirectory`) | Environment variables are not expanded; a missing folder falls back to home with a notice. A value that looks like a Windows path (drive letter, `\\`, leading `%`) is treated as unset without a notice: it was synced from a Windows machine, and a notice on every new tab would only be noise. The description switches to a Unix wording (`SetTerm_LocalShellStartupDirDescUnix`) |
+| WSL startup directory | — | — | Shown only when WSL is installed on Windows |
+| Tab bar + button | New connection | Same as on Windows (`TerminalBehavior.TabPlusAction`) | — |
+| Offer "Run as administrator" | — | — | Shown only on Windows. Unix has no "open as root"; use `sudo` inside the terminal |
+
+- **Consumer**: `LocalShellCatalog.BuildLaunchPlan` (Unix branch) → `MainWindowViewModel.AttachLocalShellAsync` → `UnixPtyShellStream.Start`. The shell list comes from `LocalShellCatalog.DetectUnixShells`: the login shell (`getpwuid_r`, not `$SHELL`) first, then whichever of zsh, bash, fish, pwsh, and nu are installed in that order, looked up in `/etc/shells` first and then in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/bin`, and `/snap/bin`.
+- **How shells start**: known shells start as login shells (`-l`), with `TERM` / `COLORTERM` / `TERM_PROGRAM` set and `LANG` added when no locale variable is set at all (`en_US.UTF-8` on macOS, `C.UTF-8` on Linux); variables left by the AppImage runtime or an outer terminal are not passed on.
+- **Not done**: "open as root" (on Unix elevation happens inside the terminal, and `sudo` already works there); per-shell launch arguments on Unix.

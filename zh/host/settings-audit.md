@@ -823,3 +823,19 @@ Issue #854 要 CMD / PowerShell 的管理员本地终端,又不能像 Windows 11
 - **商店版**:按是否以商店包身份运行整个关掉(`ElevatedShellAvailability.PackagedApp`,与商店版不做应用内更新同一个判据),这一行不出现、入口也不出现。便携版与 exe 安装版照第二十五批。
 - **组策略照旧**:`DisableElevatedLocalShell` ≠ 0 时入口与这一行都不出现。
 - **插件不能再提供提权会话**:SDK 3.0.0(apiLevel 3)删掉 `ProtocolFeatures.Elevated`,宿主拒绝注册仍声明这一位(`1 << 8`)的协议,见 [SDK 参考](../sdk/sdk-reference.md)。
+
+### 2026-12-09 第二十六批(本地终端扩展到 Linux / macOS)
+
+本地终端此前只接 Windows ConPTY,Linux / macOS 上整组入口与「设置 → 终端 → 本地终端」都不出现。这一批在 Unix 上自己建伪终端(`/dev/ptmx` + `posix_spawn`,`UnixPtyShellStream`),入口、设置页、恢复分屏与布局模板沿用同一套;原理见宿主 `plan.md` §410。没有新增设置字段,现有字段在 Unix 上的含义如下:
+
+| 设置项 | 默认 | Linux / macOS 上的取值 | 说明 |
+| --- | --- | --- | --- |
+| 默认本地 Shell | 自动(= 登录 shell) | 空 / `zsh` / `bash` / `fish` / `pwsh` / `nu`,或登录 shell 文件名(如 `dash`)(`TerminalBehavior.DefaultLocalShellId`) | Id 取可执行文件名,`pwsh` 与 Windows 同一个 Id,跨平台同步过来照样认;从 Windows 同步来的 `cmd` / `wsl` 等本机没有时按「自动」处理,不改写配置 |
+| 启动目录 | 空(= 用户主目录) | 绝对路径 / `~` / `~/…` / 相对路径(按主目录)(`TerminalBehavior.LocalShellStartupDirectory`) | 不展开环境变量;目录不存在时回退主目录并提示。看起来是 Windows 路径的值(盘符、`\\`、以 `%` 开头)当作没配,不提示 —— 它是从 Windows 机器同步来的,每开一个标签弹一次只会扰民。说明文案换成 Unix 版(`SetTerm_LocalShellStartupDirDescUnix`) |
+| WSL 启动目录 | — | — | 只在 Windows 装了 WSL 时出现 |
+| 标签栏 + 按钮 | 新建连接 | 同 Windows(`TerminalBehavior.TabPlusAction`) | — |
+| 提供「以管理员身份运行」入口 | — | — | 只在 Windows 上出现。Unix 不提供「以 root 打开」,在终端里用 `sudo` |
+
+- **消费者**:`LocalShellCatalog.BuildLaunchPlan`(Unix 分支)→ `MainWindowViewModel.AttachLocalShellAsync` → `UnixPtyShellStream.Start`。shell 列表由 `LocalShellCatalog.DetectUnixShells` 给出:登录 shell(`getpwuid_r`,不读 `$SHELL`)排第一,其后按 zsh、bash、fish、pwsh、nu 的顺序列装了的,先看 `/etc/shells`,再看 `/opt/homebrew/bin`、`/usr/local/bin`、`/usr/bin`、`/bin`、`/snap/bin`。
+- **启动方式**:认得的 shell 带 `-l` 以登录 shell 启动,补 `TERM` / `COLORTERM` / `TERM_PROGRAM`,没有任何区域设置变量时补 `LANG`(macOS `en_US.UTF-8`,Linux `C.UTF-8`);AppImage 运行时与外层终端留下的变量不往下传。
+- **没做的**:「以 root 打开」(Unix 上提权发生在终端里面,`sudo` 本来就能用);Unix 上按 shell 分别配置启动参数。
