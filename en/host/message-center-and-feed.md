@@ -144,6 +144,8 @@ for this).
 > ships an admin console for placing announcements and ads (reusing the plugin market's identity
 > service, with an administrator allow-list). Self-hosted feeds are still fine — the format in this
 > section is the only contract between them.
+>
+> To build the official service from source, run `docker compose build feeds` from the root of the service repository. This uses the API Dockerfile; a host .NET SDK is not required.
 
 The address lives under Settings → General → Message center → News feed and must be **https**.
 It **ships pointed at the official feed** (`NotificationOptions.OfficialFeedUrl`): a security
