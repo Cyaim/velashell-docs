@@ -1,6 +1,6 @@
 # 插件 SDK 参考
 
-> 适用版本:**SDK 3.0.0 / apiLevel 3**
+> 适用版本:**SDK 3.1.0 / apiLevel 3**
 > 相关文档(在别的仓库):[开发指南](../templates/dev-guide.md)(教程式) · [CLI 手册](../cli/cli.md) · [打包与发布](../templates/publishing.md)
 
 本篇是**面向查阅**的 SDK 全貌:包结构、契约表面、每个能力域能做什么/受什么限制、
@@ -33,6 +33,14 @@
 build/compile 资产来自插件的直接引用,运行时资产则不复制进 `.vpx`。详见[开发指南 §5.9](../templates/dev-guide.md)。
 
 ---
+
+## Worker 契约（SDK 3.1.0）
+
+SDK **3.1.0** 新增 `Hosting.IPluginWorkers`、`IPluginWorkerClient`、`IPluginWorker`、`UnsupportedPluginWorkers`，以及线协议的 `Rpc.PluginRpc.WorkerInvoke` 与 `Rpc.PluginWorkerInvocation`。`IPluginContext.Workers` 有默认不支持实现，既有上下文无需新增实现即可保持兼容；`TestPluginContext.Workers` 可替换为测试实现。
+
+`StartAsync(entryType)` 返回带 `ProcessId`、`IsRunning`、`InvokeAsync(method, JsonElement?, cancellationToken)` 和异步释放的句柄。worker 继承插件激活/停用契约，并实现返回 JSON 的 `InvokeAsync`。清单继续使用 `inProcess`，不新增 `hostMode` 值。调用方取消或宿主侧 30 秒超时会终止整个 worker，不自动重放调用；worker 业务代码抛出的超时/取消异常原样返回，不终止进程。详见[worker 进程边界与源码联调](../plugins/04-plugin-host.md)。
+
+需要 worker 的插件把 `minSdkVersion` 设为 `3.1.0`。正式项目只使用已发布包；联调未发布的契约改动只能通过显式的隔离源码联调入口，不改 SDK 版本或正式依赖引用。
 
 ## 2. 入口契约
 

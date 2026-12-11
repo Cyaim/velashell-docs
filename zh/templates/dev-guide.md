@@ -5,6 +5,14 @@
 > [`docs/plugins/`](../plugins/),
 > 未实现的部分以蓝图为准、按需分期落地。
 
+## Worker：界面留在主进程、后台逻辑进独立进程
+
+需要保留停靠 UI、只隔离后台逻辑时，可使用 SDK **3.1.0** 起的 worker 契约（`minSdkVersion` 设为 `3.1.0`；旧宿主上 `StartAsync` 报不支持，插件应自行退回进程内）：主入口维持 `inProcess`，用 `context.Workers.StartAsync` 启动同程序集中的 `IPluginWorker`。不要把整个 UI 插件改成 `isolated`，也不要给 worker 标记 `[VelaPlugin]`。
+
+联调尚未发布的 SDK 改动时，宿主仓库的 `pwsh scripts/Test-PluginWorkers.ps1 -SdkSourceRoot ../velashell-plugin-sdk` 会创建隔离源码副本，仅在副本中把 SDK/Testing 包引用换成工程引用，再跑真实双进程与 AI MCP HTTP 回归。正式项目、版本号、NuGet 源均不修改；`-PrepareOnly` 可用于手工检查副本，`-Filter` 可选择更多测试。副本保留在 `artifacts/worker-source-tests/`，不应用于发布。此入口是普通包依赖规则的显式测试例外，不是新的正式依赖方式。
+
+调用取消会终止整个 worker，失败调用不重放。能力限制、AI 迁移范围与进程生命周期见[PluginHost 的 worker 说明](../plugins/04-plugin-host.md)。
+
 ## 1. 一分钟了解架构
 
 - **双宿主模式**(manifest `hostMode` 选择):
