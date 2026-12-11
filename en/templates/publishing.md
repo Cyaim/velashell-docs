@@ -112,6 +112,31 @@ The package should contain: the entry DLL, `deps.json`, the plugin's own third-p
 dependencies, `plugin.json` and resources. It should **not** contain
 `VelaShell.PluginSdk.dll`, `Avalonia*.dll`, or any key or credential.
 
+### 3.1 Plugin icon (optional)
+
+Put an `icon.png` in the package root and the host's Plugin Manager window and the marketplace list and detail
+pages will show it; without one they show the first letter of the display name. No manifest field is needed.
+
+- **File name**: `icon.png`, all lowercase, in the package root (case-sensitive; `Icon.png` is not recognized).
+- **Format**: PNG, **square**, 64-1024 pixels per side, at most **256 KB** (where the host and the marketplace
+  differ, the stricter limit applies).
+- **Getting it into the package**: keep the file in the project root and add this to the `.csproj` so the build
+  copies it to the output root:
+
+  ```xml
+  <ItemGroup>
+    <None Include="icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  ```
+
+- **If it does not qualify**: packing, upload and publishing are unaffected; the icon is simply not shown and the
+  first letter is used as before. The marketplace records an `ICON_IGNORED` notice in the scan report, and the
+  pre-upload check mentions it too.
+- **Ship your own background**: neither the host nor the marketplace puts a backdrop behind the icon, so a
+  transparent pure-white or pure-black icon can be hard to see on a light or dark theme.
+- **The icon follows the latest published version**: if a new version has no `icon.png`, the marketplace stops
+  showing one; already-published older versions are not back-filled, a new version is needed.
+
 ---
 
 ## 4. Signing

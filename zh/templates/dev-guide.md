@@ -98,6 +98,8 @@ cd Snippets
 dotnet build -c Release -t:PackVpx               # → bin/vpx/acme.snippets-0.1.0.vpx
 ```
 
+想给插件配图标:在包根目录放一张正方形的 `icon.png`,要求与 csproj 写法见[打包与发布 §3.1](publishing.md#31-插件图标可选)。
+
 生成的基础 `.csproj` 只有一行构建支持包依赖:
 
 ```xml

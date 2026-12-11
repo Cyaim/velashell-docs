@@ -89,6 +89,8 @@ cd Snippets
 dotnet build -c Release -t:PackVpx               # → bin/vpx/acme.snippets-0.1.0.vpx
 ```
 
+To give the plugin an icon, put a square `icon.png` in the package root; see [Packaging and publishing §3.1](publishing.md#31-plugin-icon-optional) for the requirements and the `.csproj` entry.
+
 The generated base `.csproj` has a single build-support dependency:
 
 ```xml
