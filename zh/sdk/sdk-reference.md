@@ -389,9 +389,9 @@ if (ctx.Ui.SupportsPluginStatus)
 }
 ```
 
-- `PluginStatus`（record）：`Text` 必填，一行纯文本，超过 120 字符截断；`Level`（`Normal` / `Warning` / `Error`，数值显式、只增不改）只有 `Warning` / `Error` 会上色；`Action`（`PluginStatusAction(Label, ExecuteAsync)`）至多一个按钮，`Label` 超过 30 字符截断。`Normalize()` 是宿主、PluginHost 与测试替身共用的同一套整理：控制字符与换行换成空格，文字或按钮文字为空、按钮没有回调则抛 `ArgumentException`。
+- `PluginStatus`（record）：`Text` 必填，一行纯文本，超过 120 字符截断；`Level`（`Normal` / `Warning` / `Error`，数值显式、只增不改）只有 `Warning` / `Error` 会上色；`Action`（`PluginStatusAction(Label, ExecuteAsync)`）至多一个按钮，`Label` 超过 30 字符截断。`Normalize()` 是宿主、PluginHost 与测试替身共用的同一套整理：控制字符与换行换成空格，双向文本控制符去掉，文字或按钮文字为空、按钮没有回调则抛 `ArgumentException`。
 - `IUiApi.SupportsPluginStatus`（默认 false）与 `SetPluginStatusAsync(status, ct)`（默认实现抛 `NotSupportedException`）都有默认实现，现有实现照旧能编译。一个插件只有一条，每次调用整条替换（包括按钮），传 `null` 清除。
-- 约定：只说**此刻是什么样**；要留存、可回看的事走通知（§3.7），排查细节走日志。只在状态真变了才调，刷得太勤宿主可以合并，只保证最后一次显示出来。按钮回调在后台线程跑，异常记入插件日志；同一个按钮没跑完时不重入。
+- 约定：只说**此刻是什么样**；要留存、可回看的事走通知（§3.7），排查细节走日志。只在状态真变了才调，刷得太勤宿主可以合并，只保证最后一次显示出来。按钮回调在后台线程跑，异常记入插件日志；同一个按钮没跑完时不重入；回调拿到的令牌在插件停用时取消。停用之后再设状态抛 `ObjectDisposedException`。
 - 留存：宿主记住最后一次的文字与级别（所以不要放机密），跨重启保留，卸载插件时删除。插件没激活（停用、还没惰性激活、宿主刚重启）时那一行灰显、**没有按钮**，因此插件激活后要自己重新设一次。
 - 权限：不新增权限项，随普通权限 `ui.contributions`。
 - 隔离进程：RPC `ui/status`（`UiStatusRequest`）与宿主 → 插件的 `ui/statusAction` 通知，按钮回调留在插件进程；握手 `HandshakeResponse.SupportsPluginStatus` 缺席时为 false（[IPC §7.7](../plugins/05-ipc-protocol.md#77-插件状态sdk-tbd)）。
