@@ -765,6 +765,30 @@ if (context.Ui.SupportsNotifications)   // false on older hosts, where PostNotif
 - The full rules (length limits, retention and cleanup, `ui/notify` for isolated processes, `FakeUi`'s test members)
   are in [SDK reference §3.7](../sdk/sdk-reference.md#37-posting-to-the-message-center-sdk-213).
 
+#### Showing status on the plugin management page (`SetPluginStatusAsync`, SDK TBD)
+
+A plugin can also show one line about **how things are right now** on its own row of the host's plugin management
+page, such as "Not signed in" with a "Sign in" button, or "Indexing 80%". Things worth keeping and reading again go
+through the notification above; troubleshooting detail goes to `Log`.
+
+```csharp
+if (context.Ui.SupportsPluginStatus)   // false on older hosts, where SetPluginStatusAsync throws NotSupportedException
+{
+    await context.Ui.SetPluginStatusAsync(new PluginStatus
+    {
+        Text = "Not signed in",
+        Level = PluginStatusLevel.Warning,
+        Action = new PluginStatusAction("Sign in", ct => SignInAsync(ct)),
+    });
+}
+```
+
+- A plugin has one status; each call replaces all of it (the button included) and `null` clears it. Call only when the status really changed.
+- The host stores the text and level, so keep secrets out; while the plugin is not active the row is dimmed with no button, and the plugin sets its status again after activation.
+- No new permission is needed (`ui.contributions`). Using it means declaring `minSdkVersion: TBD` (replaced at release).
+- The full rules (length limits, `ui/status` for isolated processes, `FakeUi`'s test members) are in
+  [SDK reference §3.9](../sdk/sdk-reference.md#39-plugin-status-sdk-tbd).
+
 ### 5.10 Secrets: Encrypted Secret Storage
 
 ```csharp

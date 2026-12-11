@@ -373,6 +373,30 @@ if (ctx.Ui.SupportsNotifications)
 - 解析时数字段沿用宿主与 `plugin.json` 的宽松写法（允许前缀 `v`、两段或四段、数字段前导零），后缀严格按 SemVer：标识符不能为空、只含 `[0-9A-Za-z-]`，预发布里的纯数字标识符不能有前导零。
   所以清单正则放行而它判为不合法的写法有 `1.0.0-beta.01`、`1.0.0-a..b`（要不要收紧清单校验另定）。
 
+### 3.9 插件状态（SDK TBD）
+
+**契约随 SDK TBD（发版时替换）发布，宿主已实现。** 插件可以在宿主「插件管理」自己那一行上显示一句状态（如「未登录」「索引 80%」）和至多一个按钮。用到要声明 `minSdkVersion: TBD`（发版时替换），调用前先看 `SupportsPluginStatus`。
+
+```csharp
+if (ctx.Ui.SupportsPluginStatus)
+{
+    await ctx.Ui.SetPluginStatusAsync(new PluginStatus
+    {
+        Text = "未登录",
+        Level = PluginStatusLevel.Warning,
+        Action = new PluginStatusAction("登录", ct => SignInAsync(ct)),
+    });
+}
+```
+
+- `PluginStatus`（record）：`Text` 必填，一行纯文本，超过 120 字符截断；`Level`（`Normal` / `Warning` / `Error`，数值显式、只增不改）只有 `Warning` / `Error` 会上色；`Action`（`PluginStatusAction(Label, ExecuteAsync)`）至多一个按钮，`Label` 超过 30 字符截断。`Normalize()` 是宿主、PluginHost 与测试替身共用的同一套整理：控制字符与换行换成空格，文字或按钮文字为空、按钮没有回调则抛 `ArgumentException`。
+- `IUiApi.SupportsPluginStatus`（默认 false）与 `SetPluginStatusAsync(status, ct)`（默认实现抛 `NotSupportedException`）都有默认实现，现有实现照旧能编译。一个插件只有一条，每次调用整条替换（包括按钮），传 `null` 清除。
+- 约定：只说**此刻是什么样**；要留存、可回看的事走通知（§3.7），排查细节走日志。只在状态真变了才调，刷得太勤宿主可以合并，只保证最后一次显示出来。按钮回调在后台线程跑，异常记入插件日志；同一个按钮没跑完时不重入。
+- 留存：宿主记住最后一次的文字与级别（所以不要放机密），跨重启保留，卸载插件时删除。插件没激活（停用、还没惰性激活、宿主刚重启）时那一行灰显、**没有按钮**，因此插件激活后要自己重新设一次。
+- 权限：不新增权限项，随普通权限 `ui.contributions`。
+- 隔离进程：RPC `ui/status`（`UiStatusRequest`）与宿主 → 插件的 `ui/statusAction` 通知，按钮回调留在插件进程；握手 `HandshakeResponse.SupportsPluginStatus` 缺席时为 false（[IPC §7.7](../plugins/05-ipc-protocol.md#77-插件状态sdk-tbd)）。
+- 测试替身 `FakeUi`：`SupportsPluginStatus`（默认 true）、`Status`（此刻显示的）、`StatusChanges`（每次设置与清除）、`ClickStatusActionAsync()`（模拟点按钮）。
+
 ---
 
 ## 4. 清单(`plugin.json`)
@@ -417,6 +441,7 @@ if (ctx.Ui.SupportsNotifications)
 | **2.2.2** | 终端命令块动作:`ITerminalApi.SupportsCommandBlockActions` / `RegisterCommandBlockAction`、`CommandBlockActionDescriptor`(含 `FailedTitle`)、`TerminalCommandBlock`;RPC `terminal/blockAction/register` / `unregister` / `invoke`、`CommandBlockActionRegistration` / `TerminalCommandBlockInvocation`、握手 `SupportsCommandBlockActions`;测试替身 `FakeTerminal.ClickCommandBlockActionAsync`(§3.3h)。已正式发布,宿主与 AI 助手已接入。只增不改,`apiLevel` 不变。 | 用到就要(`2.2.2`);AI 清单已声明 |
 | **2.2.3** | 提权终端会话:`ProtocolFeatures.Elevated`。终端协议置这一位,宿主把它的会话当管理员标签:不进同步输入频道;其它插件与 AI 助手经 `ITerminalApi` 读写不到,命令块右键菜单不列插件动作;布局还原与布局模板不自动连接,等用户按 Enter 或点「重新连接」;标签头显示盾牌。UAC 被拒时 `ConnectAsync` 抛 `ProtocolConnectionException`。老宿主不认识这一位、不做隔离,所以用到它的插件必须把 `minSdkVersion` 写成这一版。由管理员终端插件(`velashell.elevated-terminal`)驱动。只增不改,`apiLevel` 不变。 **3.0.0 删除**,见下一行。 | 不再使用;管理员终端插件已下架 |
 | **3.0.0**(apiLevel **3**) | **删除** `ProtocolFeatures.Elevated`(`1 << 8`):管理员终端插件模式走不通,功能回到 VelaShell 内置(宿主 `plan.md` §408),插件不能再注册提权终端会话。宿主拒绝注册仍声明这一位的协议(按数值认,激活失败),不会把这种会话当普通标签打开。删除公开成员是破坏性变更,`VelaPluginApi.Level` 提升为 **3**。 | 用到 `Elevated` 的插件编译不过,要去掉这一位;其余插件按 apiLevel 3 重新编译后需要支持 apiLevel 3 的宿主 |
+| **TBD**（发版时替换） | 插件状态：`IUiApi.SupportsPluginStatus` / `SetPluginStatusAsync`、`PluginStatus` / `PluginStatusAction` / `PluginStatusLevel`、`ui/status` 与 `ui/statusAction` RPC、握手 `HandshakeResponse.SupportsPluginStatus`、测试替身 `FakeUi.Status` 等。见 §3.9。 | 用到就要（`TBD`，发版时替换） |
 
 ### 2.0 迁移
 

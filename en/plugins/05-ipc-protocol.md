@@ -179,6 +179,16 @@ Full semantics in [SDK §3.3f](../sdk/sdk-reference.md#33f-conditional-withdrawa
 
 Full semantics in [SDK §3.3h](../sdk/sdk-reference.md#command-block-actions).
 
+### 7.7 Plugin status (SDK TBD)
+
+**The contract ships with SDK TBD (replaced at release) and the host has wired it.**
+
+- **`ui/status`** (`PluginRpc.UiStatus`, plugin → host, payload `UiStatusRequest(Revision, Text, Level, ActionLabel)`, empty response): sets or clears (`Text` is `null`) this plugin's status on the plugin management page. The button callback does not cross the wire; `Revision` is a sequence number counting up from 1 inside the plugin process, and since requests may be handled concurrently the host drops one smaller than the one already in effect.
+- **`ui/statusAction`** (`PluginRpc.UiStatusAction`, host → plugin notification, payload `UiStatusActionInvocation(Revision)`): sent after the user clicks the button, with `Revision` echoed back; ignored when the plugin process's current status is no longer that one.
+- The handshake's `HandshakeResponse.SupportsPluginStatus` is false when absent; when not announced PluginHost does not send `ui/status` and throws `NotSupportedException` inside the plugin process.
+
+Full semantics in [SDK §3.9](../sdk/sdk-reference.md#39-plugin-status-sdk-tbd).
+
 ## 8. Development Plan (This Work Item)
 
 | Task | Description | Dependency | Estimate |

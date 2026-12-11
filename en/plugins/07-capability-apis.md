@@ -179,6 +179,9 @@ Permission: `ui.contributions` (normal). Includes commands/menu items/status-bar
 > The actual contract for in-app notifications (SDK 2.1.3, now wired in the host): `IUiApi.SupportsNotifications` / `PostNotificationAsync(PluginNotification)`,
 > returning `Posted` / `AlreadyPosted` / `Muted` / `RateLimited`; de-duplicated by id before rate limiting (6 per plugin per minute), only for messages worth keeping and reading again,
 > with actions limited to the plugin's own commands and no URL field. See [SDK §3.7](../sdk/sdk-reference.md#37-posting-to-the-message-center-sdk-213).
+>
+> Plugin status (SDK TBD, replaced at release): `IUiApi.SupportsPluginStatus` / `SetPluginStatusAsync(PluginStatus?)`,
+> showing one line of status and at most one button on the plugin's own row of the plugin management page; one per plugin, replaced as a whole, saying only how things are right now. See [SDK §3.9](../sdk/sdk-reference.md#39-plugin-status-sdk-tbd).
 
 ## 8. vela.events, Host Event Subscriptions (S5)
 

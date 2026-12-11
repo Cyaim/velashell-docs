@@ -784,6 +784,29 @@ if (context.Ui.SupportsNotifications)   // 旧宿主为 false,这时 PostNotific
 - 完整规则(长度上限、留存与清理、隔离进程的 `ui/notify`、`FakeUi` 的测试成员)见
   [SDK 参考 §3.7](../sdk/sdk-reference.md#37-往消息中心发通知sdk-213)。
 
+#### 在插件管理里显示状态(`SetPluginStatusAsync`,SDK TBD)
+
+插件还能在宿主「插件管理」自己那一行上显示**此刻是什么样**的一句话,如「未登录」配一个「登录」按钮,或「索引 80%」。
+要留存、可回看的事走上面的通知,排查细节走 `Log`。
+
+```csharp
+if (context.Ui.SupportsPluginStatus)   // 旧宿主为 false,这时 SetPluginStatusAsync 抛 NotSupportedException
+{
+    await context.Ui.SetPluginStatusAsync(new PluginStatus
+    {
+        Text = "未登录",
+        Level = PluginStatusLevel.Warning,
+        Action = new PluginStatusAction("登录", ct => SignInAsync(ct)),
+    });
+}
+```
+
+- 每个插件只有一条,每次调用整条替换(包括按钮),传 `null` 清除;只在状态真变了才调。
+- 宿主会存下文字与级别,所以别放机密;插件没激活时那一行灰显、没有按钮,激活后要自己重新设一次。
+- 不需要新权限(`ui.contributions`)。用到要声明 `minSdkVersion: TBD`(发版时替换)。
+- 完整规则(长度上限、隔离进程的 `ui/status`、`FakeUi` 的测试成员)见
+  [SDK 参考 §3.9](../sdk/sdk-reference.md#39-插件状态sdk-tbd)。
+
 ### 5.10 Secrets —— 加密机密存储
 
 ```csharp

@@ -211,6 +211,16 @@ SDK 契约、严格发送/半帧失败回归，以及正式 SDK 2.1.0 装配后�
 
 完整语义见 [SDK §3.3h](../sdk/sdk-reference.md#command-block-actions)。
 
+### 7.7 插件状态（SDK TBD）
+
+**契约随 SDK TBD（发版时替换）发布，宿主已接上。**
+
+- **`ui/status`**（`PluginRpc.UiStatus`，插件 → 宿主，载荷 `UiStatusRequest(Revision, Text, Level, ActionLabel)`，空应答）：设置或清除（`Text` 为 `null`）本插件在插件管理里的状态。按钮回调不过线；`Revision` 是插件进程内从 1 递增的序号，请求可能并发处理，宿主收到比已生效的更小的就丢掉。
+- **`ui/statusAction`**（`PluginRpc.UiStatusAction`，宿主 → 插件通知，载荷 `UiStatusActionInvocation(Revision)`）：用户点了按钮之后发，`Revision` 原样带回；插件进程里当前的状态已经不是这一份时忽略。
+- 握手 `HandshakeResponse.SupportsPluginStatus` 缺席时为 false；没宣告时 PluginHost 不发 `ui/status`，在插件进程里直接抛 `NotSupportedException`。
+
+完整语义见 [SDK §3.9](../sdk/sdk-reference.md#39-插件状态sdk-tbd)。
+
 ## 8. 开发计划(本分项)
 
 | 任务 | 说明 | 依赖 | 估算 |

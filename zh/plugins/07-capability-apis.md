@@ -197,6 +197,9 @@ VelaUI 表面(面板与文档页)、对话框(Message/Confirm/Input/QuickPick)�
 > 应用内通知的实际契约(SDK 2.1.3,宿主已接上):`IUiApi.SupportsNotifications` / `PostNotificationAsync(PluginNotification)`,
 > 返回 `Posted` / `AlreadyPosted` / `Muted` / `RateLimited`;按 id 先去重后限频(每插件每分钟 6 条),只收要留存、可回看的消息,
 > 动作只能是本插件的命令,没有网址字段。详见 [SDK §3.7](../sdk/sdk-reference.md#37-往消息中心发通知sdk-213)。
+>
+> 插件状态(SDK TBD,发版时替换):`IUiApi.SupportsPluginStatus` / `SetPluginStatusAsync(PluginStatus?)`,
+> 在插件管理自己那一行上显示一句状态和至多一个按钮;每插件一条、整条替换,只说此刻是什么样。详见 [SDK §3.9](../sdk/sdk-reference.md#39-插件状态sdk-tbd)。
 
 ## 8. vela.events — 宿主事件订阅(S5)
 

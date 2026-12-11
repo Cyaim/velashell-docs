@@ -389,6 +389,30 @@ if (ctx.Ui.SupportsNotifications)
 - Parsing keeps the lenient numeric parts the host and `plugin.json` allow (an optional `v` prefix, two or four parts, leading zeros in numeric parts), while suffixes follow SemVer strictly: no empty identifiers, only `[0-9A-Za-z-]`, and no leading zeros in numeric prerelease identifiers.
   So `1.0.0-beta.01` and `1.0.0-a..b` pass the manifest regex but are invalid here (whether to tighten manifest validation is a separate decision).
 
+### 3.9 Plugin status (SDK TBD)
+
+**The contract ships with SDK TBD (replaced at release) and the host implements it.** A plugin can show one line of status on its own row of the host's plugin management page (such as "Not signed in" or "Indexing 80%") and at most one button. A plugin that uses it declares `minSdkVersion: TBD` (replaced at release) and checks `SupportsPluginStatus` before calling.
+
+```csharp
+if (ctx.Ui.SupportsPluginStatus)
+{
+    await ctx.Ui.SetPluginStatusAsync(new PluginStatus
+    {
+        Text = "Not signed in",
+        Level = PluginStatusLevel.Warning,
+        Action = new PluginStatusAction("Sign in", ct => SignInAsync(ct)),
+    });
+}
+```
+
+- `PluginStatus` (record): `Text` is required, one line of plain text, truncated past 120 characters; `Level` (`Normal` / `Warning` / `Error`, with explicit values that only ever grow) colors the line only for `Warning` / `Error`; `Action` (`PluginStatusAction(Label, ExecuteAsync)`) is at most one button, with `Label` truncated past 30 characters. `Normalize()` is the one cleanup shared by the host, PluginHost and the test doubles: control characters and line breaks become spaces, and it throws `ArgumentException` for empty text or label, or a button without a callback.
+- `IUiApi.SupportsPluginStatus` (default false) and `SetPluginStatusAsync(status, ct)` (default implementation throws `NotSupportedException`) both have default implementations, so existing implementations still compile. A plugin has one status; each call replaces all of it (the button included), and `null` clears it.
+- Conventions: say only **how things are right now**; things worth keeping and reading again go through notifications (§3.7), troubleshooting detail goes to the log. Call only when the status really changed; the host may coalesce rapid calls and only guarantees that the last one is shown. The button callback runs on a background thread and its exceptions go to the plugin log; the same button is not re-entered while it is still running.
+- Retention: the host remembers the last text and level (so put no secrets in it), keeps them across restarts and deletes them when the plugin is uninstalled. While the plugin is not active (deactivated, not yet lazily activated, or the host just restarted) the row is dimmed and has **no button**, so a plugin sets its status again after activation.
+- Permissions: no new permission; it falls under the ordinary `ui.contributions`.
+- Isolated processes: RPC `ui/status` (`UiStatusRequest`) and the host-to-plugin `ui/statusAction` notification, with the button callback staying in the plugin process; the handshake's `HandshakeResponse.SupportsPluginStatus` is false when absent ([IPC §7.7](../plugins/05-ipc-protocol.md#77-plugin-status-sdk-tbd)).
+- Test double `FakeUi`: `SupportsPluginStatus` (default true), `Status` (what is showing now), `StatusChanges` (every set and clear) and `ClickStatusActionAsync()` (simulates clicking the button).
+
 ---
 
 ## 4. Manifest
@@ -438,6 +462,7 @@ The discipline is "SDK major == apiLevel" — the whole 1.x series is `apiLevel 
 | **2.2.2** | Terminal command block actions: `ITerminalApi.SupportsCommandBlockActions` / `RegisterCommandBlockAction`, `CommandBlockActionDescriptor` (with `FailedTitle`), `TerminalCommandBlock`; RPC `terminal/blockAction/register` / `unregister` / `invoke`, `CommandBlockActionRegistration` / `TerminalCommandBlockInvocation`, handshake `SupportsCommandBlockActions`; test double `FakeTerminal.ClickCommandBlockActionAsync` (§3.3h). Officially released; the host and the AI assistant use it. Additive only; `apiLevel` unchanged. | Yes if used (`2.2.2`); the AI manifest declares it |
 | **2.2.3** | Elevated terminal sessions: `ProtocolFeatures.Elevated`. When a terminal protocol sets it, the host treats its sessions as administrator tabs: they never join a sync input channel; other plugins and the AI assistant cannot read or write them through `ITerminalApi`, and the command block menu lists no plugin actions on them; layout restore and layout templates do not connect them automatically but wait for the user to press Enter or click **Reconnect**; the tab header shows a shield. When UAC is declined, `ConnectAsync` throws `ProtocolConnectionException`. Older hosts do not know the flag and apply none of this isolation, so a plugin that uses it must set `minSdkVersion` to this release. Driven by the administrator terminal plugin (`velashell.elevated-terminal`). Additive only; `apiLevel` unchanged. **Removed in 3.0.0**, see the next row. | No longer used; the administrator terminal plugin has been withdrawn |
 | **3.0.0** (apiLevel **3**) | **Removes** `ProtocolFeatures.Elevated` (`1 << 8`): the Elevated Terminal plugin model did not work out, the feature is back inside VelaShell (host `plan.md` §408), and plugins can no longer register elevated terminal sessions. The host refuses to register any protocol that still declares the bit (matched by value; the plugin fails to activate) instead of opening such sessions as ordinary tabs. Removing a public member is a breaking change, so `VelaPluginApi.Level` goes to **3**. | Plugins that used `Elevated` no longer compile and must drop it; other plugins rebuilt for apiLevel 3 need a host that supports apiLevel 3 |
+| **TBD** (replaced at release) | Plugin status: `IUiApi.SupportsPluginStatus` / `SetPluginStatusAsync`, `PluginStatus` / `PluginStatusAction` / `PluginStatusLevel`, the `ui/status` and `ui/statusAction` RPCs, the handshake's `HandshakeResponse.SupportsPluginStatus`, the `FakeUi.Status` test double and more. See §3.9. | Needed when used (`TBD`, replaced at release) |
 
 ### Migrating to 2.0
 
