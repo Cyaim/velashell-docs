@@ -1,5 +1,19 @@
 # 04 · PluginHost 进程设计
 
+## Worker 混合模式（SDK 3.1.0，2026-12-11）
+
+新增进程内插件可选的后台 worker：UI 仍在主进程，后台入口运行于无 UI 的 PluginHost 子进程。它不是第三个 `hostMode` 枚举值；清单保持 `inProcess`，插件通过 `context.Workers.StartAsync(entryType)` 启动同一入口程序集内公开、非抽象、无参构造的 `IPluginWorker` 类型。worker 不标记 `[VelaPlugin]`，不与主入口争用发现。
+
+- 复用当前用户专用命名管道、令牌握手、父进程守望、日志与心跳（间隔同宿主的隔离插件设置），不初始化 Avalonia 派发循环。worker 不能打开面板（`ShowPanelAsync` 报不支持，消息中心通知仍可用）；嵌套 worker、协议、工作台、裸隧道、网络流和终端视图不可用。
+- 每插件最多四个运行中的 worker；存在 worker 时不自动回收所属进程内插件。显式停用、卸载和宿主退出仍回收全部 worker。
+- worker 有独立的能力生命周期、事件订阅和传输资源；KV 与机密存储复用所属插件的宿主实例，避免文件存储缓存分叉。worker 退出不应释放 UI 插件的能力实例。
+- 控制面使用 `worker/invoke`（`PluginRpc.WorkerInvoke`，载荷 `PluginWorkerInvocation`）与 JSON DTO；宿主侧单次等待上限 30 秒。调用方取消或宿主侧超时会终止整个 worker，所有并发调用可能受影响，已发生的远程副作用不会回滚；worker 业务代码自己抛出的超时/取消异常只原样返回，不终止进程。它不是大数据流式任务协议。
+- 不自动重启或重放业务调用；调用方可检查 `IsRunning`，在显式操作时重建 worker。进程隔离不等于 OS 沙箱。
+
+首个迁移对象是 AI 的**对外 MCP 服务端**：MCP 监听和工具执行在 worker，配置与协作 UI 在主进程；停用 MCP 时退出 worker，重新加载配置复用存活进程，worker 已退出则下次重载重新拉起；宿主不支持 worker（例如无宿主的测试上下文）时退回进程内运行。桌面对话、Agent UI 与 IM 桥接仍在主进程，没有宣称整个 AI 已隔离。
+
+契约随 SDK **3.1.0** 发布；不支持 worker 的旧宿主上 `StartAsync` 报 `NotSupportedException`。要联调尚未发布的 SDK 改动，可在宿主仓库执行 `pwsh scripts/Test-PluginWorkers.ps1 -SdkSourceRoot ../velashell-plugin-sdk`：只在 `artifacts/worker-source-tests/<随机目录>/` 的源码副本内替换 SDK 与 Testing 引用，不打包、不安装 SDK、不改正式 NuGet 配置。结果保留在副本的 `TestResults`；`-PrepareOnly` 只准备副本，`-Filter` 可扩大回归范围。源码联调不替代发布后正式包引用的构建验证；目前的本机验证平台为 Windows，macOS/Linux 仍需实际运行。
+
 > **实现注记(2026-08)**:`src/VelaShell.PluginHost` 已落地 —— 每插件一进程、
 > 环境变量携带管道名/令牌(不进命令行)、可收集 ALC 装载、限时激活/停用、
 > 父进程守望防孤儿、stdout/stderr 重定向宿主 Trace、内建 Avalonia(插件完整 UI)。

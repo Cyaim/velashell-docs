@@ -3,6 +3,14 @@
 > Status: **Implemented and available with the repository**. This guide describes the currently implemented plugin system (dual host modes + full Avalonia UI); the long-term design blueprint for the complete plugin platform (permission system, plugin store, and more) lives in the **main repository** as documents 01–15 under
 > [`docs-en/plugins/`](../plugins/). Unimplemented parts follow the blueprint and will be delivered in phases as needed.
 
+## Workers: UI in the main process, background work in a separate process
+
+To retain docked UI while isolating background work, use the worker contracts available from SDK **3.1.0** (set `minSdkVersion` to `3.1.0`; on older hosts `StartAsync` reports not supported and the plugin should fall back to in-process): keep the main entry `inProcess` and call `context.Workers.StartAsync` with an `IPluginWorker` in the same entry assembly. Do not change the whole UI plugin to `isolated` or mark the worker `[VelaPlugin]`.
+
+To test unreleased SDK changes, `pwsh scripts/Test-PluginWorkers.ps1 -SdkSourceRoot ../velashell-plugin-sdk` in the host checkout creates isolated source copies, replaces SDK/Testing package references only in those copies, and runs real two-process and AI MCP HTTP regressions. Production projects, version numbers and NuGet sources remain unchanged. Use `-PrepareOnly` to inspect the copies or `-Filter` to expand coverage. Copies remain under `artifacts/worker-source-tests/` and must not be published. This is an explicit testing exception, not a production dependency strategy.
+
+Cancellation terminates the entire worker and failed calls are never replayed. See [PluginHost worker details](../plugins/04-plugin-host.md) for capability restrictions, AI migration scope and lifecycle.
+
 ## 1. Architecture in One Minute
 
 - **Dual host modes** (selected by manifest `hostMode`):

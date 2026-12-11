@@ -1,6 +1,6 @@
 # Plugin SDK Reference
 
-> Applies to **SDK 3.0.0 / apiLevel 3**
+> Applies to **SDK 3.1.0 / apiLevel 3**
 > See also (other repositories): [Development Guide](../templates/dev-guide.md) (tutorial) · [CLI Manual](../cli/cli.md) · [Packaging and Publishing](../templates/publishing.md)
 
 This page is the **lookup-oriented** view of the SDK: package layout, contract surface, what each
@@ -37,6 +37,14 @@ package versions against those target properties; AXAML/compiler build and compi
 direct references, while shared runtime assets are kept out of the `.vpx`. See [Development Guide §5.9](../templates/dev-guide.md).
 
 ---
+
+## Worker contracts (SDK 3.1.0)
+
+SDK **3.1.0** adds `Hosting.IPluginWorkers`, `IPluginWorkerClient`, `IPluginWorker`, `UnsupportedPluginWorkers`, plus the wire-level `Rpc.PluginRpc.WorkerInvoke` and `Rpc.PluginWorkerInvocation`. `IPluginContext.Workers` defaults to an unsupported implementation, preserving existing context implementations; `TestPluginContext.Workers` is replaceable for tests.
+
+`StartAsync(entryType)` returns a handle with `ProcessId`, `IsRunning`, `InvokeAsync(method, JsonElement?, cancellationToken)` and asynchronous disposal. A worker implements plugin activation/deactivation and a JSON-returning `InvokeAsync`. Keep `hostMode: inProcess`; no new manifest enum value is added. Caller cancellation or the 30-second host-side timeout terminates the entire worker; calls are never automatically replayed. Timeout/cancellation exceptions thrown by worker business code are returned as-is without terminating the process. See [worker boundaries and source testing](../plugins/04-plugin-host.md).
+
+Plugins that need workers set `minSdkVersion` to `3.1.0`. Production projects consume released packages only; test unreleased contract changes only through the explicit isolated source-test entry, without changing SDK versions or production references.
 
 ## 2. Entry contract
 
