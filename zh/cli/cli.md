@@ -56,10 +56,14 @@ vela-plugin verify bin/vpx/acme.snippets-0.1.0.vpx
 | [`sign`](#sign) / [`verify`](#verify) | 给包签名 / 验签 |
 | [`keygen`](#keygen) | 生成 P-256 签名密钥对 |
 | [`info`](#info--unpack) / [`unpack`](#info--unpack) | 查看包头与清单(或商店条目)/ 解包(排障) |
+| [`push`](#push) | 凭 API 密钥或 GitHub Actions 可信发布上传已有插件的新版本 |
+| [`status`](#status) | 查看 API 密钥信息、范围内插件/版本或单个版本的检测状态 |
+| [`withdraw`](#withdraw) | 从插件商店物理删除某个已发布版本(需显式 `--yes`) |
 
 全局约定:
 
-- 退出码 `0` 成功,`1` 失败(可读错误打在 stderr,前缀 `error:` / `warning:`)。
+- 退出码 `0` 成功,`1` 失败(可读错误打在 stderr,前缀 `error:` / `warning:`);`push` / `status` / `withdraw` 另有退出码 `2` 表示「还没有结论」(见 [§8 发布到插件商店](#8-发布到插件商店))。
+- `push` / `status` / `withdraw` 支持 `--json`:启用时标准输出只打一个 JSON 对象,人读的进度与提示全部走 stderr。
 - 路径参数都接受相对路径,输出里一律打成绝对路径。
 - 所有命令都不需要管理员权限;除 `dev init` 写工程内的
   `Properties/launchSettings.json` 外,只写 `~/.velashell` 与你显式指定的输出路径。
@@ -189,6 +193,8 @@ vela-plugin search [关键词] [--page N] [--size N] [--source <url>]
 > 返回按插件 id 索引的最新已发布版本表(版本号、`apiLevel`、`minHostVersion`、`minSdkVersion`、
 > 签名结论与发布者指纹、`fileSha256`、`packageSize`)。CLI 不用它 —— 它走详情接口自己挑。
 > 只放行 `http(s)`;直链走 HTTP 时会警告一句 —— 摘要仍然核,但没人能担保是谁发的。
+>
+> 若要支持 `push` / `status` / `withdraw`,自行部署的商店还需要开启并实现 `/api/publish/*` 这一组发布接口(详见市场仓库的 [docs/api.md](https://github.com/VelaShell/velashell-markets/blob/main/docs/api.md))。
 
 ---
 
@@ -449,3 +455,83 @@ vela-plugin unpack <pkg.vpx> [dir]    # 解包(带 zip-slip / 解压炸弹防护
 
 **怎么知道该附加到哪个进程**
 pid 会打进日志、显示在插件管理页,并落在 `~/.velashell/logs/plugin-host-<id>.pid`。
+
+---
+
+## 8. 发布到插件商店
+
+> `push`、`status`、`withdraw` 随 `vela-plugin` 的下一个版本提供,且需要目标商店启用 API 密钥功能(`ApiKeys:Enabled=true`;`push --trusted` 则依赖商店启用可信发布 `GitHubOidc:Enabled=true`)。
+
+这三条命令面向 CI、自动化脚本与命令行发布。**它们不能认领新的插件 id**:每个插件的首个版本仍须登录商店手动上传,之后才能用命令行推新版本、查状态或撤回。推上去的包与手动上传走同一条隔离与检测流水线。
+
+**凭据来源与传输安全:**
+
+- API 密钥按 `--api-key` → 环境变量 `VELA_PLUGIN_API_KEY` 的顺序读取。**推荐走环境变量**:命令行参数会进入 shell 历史记录和进程列表。CLI 不把密钥存到本机配置文件,密钥在发出前会先在本机校验前缀(`vela_`)、长度与末尾 6 位校验位,截断或贴错不会外发。
+- **明文 HTTP 拦截**:除回环地址(`localhost` / `127.0.0.1` / `::1`)外,默认拒绝通过 `http://` 发送凭据;仅对受信任的内网自行部署的商店传入 `--allow-insecure-http` 放行。
+- **不跟随重定向**:带凭据的请求收到 `3xx` 时直接报错并提示把 `--source` 指到最终地址,避免凭据被转往第三方域名。
+
+**退出码(`push` / `status` / `withdraw`):**
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 成功:`push` 未带 `--wait` 时包已被接收(`202`);带 `--wait` 时已发布;`--skip-duplicate` 遇到已发布版本;`status` 查到 `published`(或无参/列版本成功);`withdraw` 完成 |
+| `1` | 失败:参数错误、网络故障、鉴权失败、权限不足/越范围、插件或版本不存在、被拒收(`rejected`)、检测引擎故障(`errored`)、已撤回(`withdrawn`)或包摘要不一致 |
+| `2` | 还没有结论:`pending`(含 `--wait` 超时)或 `needs_review`(等待审核员人工复核) |
+
+**`--json` 输出格式:**
+
+启用 `--json` 后,标准输出只打印一个 JSON 对象,人读的进度与提示全部走 stderr:
+
+- 常规结果(`push` / `status <id>@<ver>` / `withdraw`):
+  `{ "ok": true|false, "command": "push|status|withdraw", "market": "<url>", "pluginId": "<id>", "version": "<ver>", "result": "<accepted|duplicate|published|needs_review|pending|rejected|errored|withdrawn>", "state": "<state>", "final": true|false, "findings": [...] }`
+  (`rejected` / `errored` / `withdrawn` 退出码为 `1` 且 `ok` 为 `false`,同时保留 `findings` 以便脚本解析。)
+- 密钥与列表(`status` 无参 / `status <id>`):
+  `{ "ok": true, "command": "status", "market": "<url>", "key": { "keyId", "name", "patterns", "permissions", "expiresAt" }, "plugins": [...] }`
+  或 `{ "ok": true, "command": "status", "market": "<url>", "pluginId": "<id>", "versions": [...] }`。
+- 请求或参数错误:
+  `{ "ok": false, "command": "push|status|withdraw", "error": "<消息>", "code": "<商店错误码或 null>", "httpStatus": <状态码或 null> }`。
+
+### `push`
+
+```bash
+vela-plugin push <pkg.vpx> [--source <url>] [--api-key <key>]
+                 [--release-notes <text> | --release-notes-file <path>]
+                 [--skip-duplicate] [--wait] [--timeout <seconds>]
+                 [--trusted [--audience <aud>]] [--json] [--allow-insecure-http]
+```
+
+| 选项 | 说明 |
+| --- | --- |
+| `--source <url>` | 商店地址(优先于环境变量 `VELA_PLUGIN_MARKET`,默认官方商店) |
+| `--api-key <key>` | API 密钥(优先于 `VELA_PLUGIN_API_KEY`;推荐使用环境变量) |
+| `--release-notes <text>` | 版本更新说明(与 `--release-notes-file` 互斥;说明以 `-` 开头时请改用 `--release-notes-file`) |
+| `--release-notes-file <path>` | 从 UTF-8 文件读取版本更新说明 |
+| `--skip-duplicate` | 商店返回 `409`(该版本已发布)时视作成功并以退出码 `0` 结束,适合 CI 重跑 |
+| `--wait` | 推送后轮询检测状态直到终态、进入人工复核或超时 |
+| `--timeout <seconds>` | `--wait` 最长等待秒数,默认 `900`(15 分钟) |
+| `--trusted` | 在 GitHub Actions 中使用 OIDC 令牌走可信发布(`/api/uploads/trusted`),无需 API 密钥(需声明 `permissions: id-token: write`) |
+| `--audience <aud>` | `--trusted` 申请 OIDC 令牌时的受众,默认 `velashell-market` |
+| `--json` | 标准输出仅打印 JSON 对象 |
+| `--allow-insecure-http` | 允许向非回环地址发送明文 HTTP(仅限受信任内网自行部署的商店) |
+
+**`--wait` 轮询行为:** 初始每 5 秒查询一次,状态连续不变时逐步退避到 15 秒封顶;遇到 `429` 按 `Retry-After` 等待;连续 3 次网络故障以退出码 `1` 结束;遇到 `needs_review` **立即以退出码 `2` 结束**(人工复核可能耗时较长,不占着 CI);若商店返回的 `fileSha256` 与本地刚推的包不一致,会报摘要不匹配并以 `1` 结束。
+
+使用 `--trusted --wait` 时:若同时配置了 `VELA_PLUGIN_API_KEY`,则走详细状态接口;未配置密钥时轮询公开的 `GET /api/plugins/{id}`,版本上架返回 `0`,超时返回 `2` 并提示到商店「我的上传」查看拒收或复核原因。
+
+### `status`
+
+```bash
+vela-plugin status                       # 查看当前密钥信息与范围内插件
+vela-plugin status <id>                  # 列出指定插件的全部版本(含隔离中/被拒/已撤回)
+vela-plugin status <id>@<version>        # 查看单个版本的检测状态与完整 findings
+```
+
+支持 `--wait` / `--timeout`(仅 `<id>@<version>` 形态)、`--source`、`--api-key`、`--json`、`--allow-insecure-http`。查询单个版本时,退出码按状态映射:`published` → `0`,`pending` / `needs_review` → `2`,`rejected` / `errored` / `withdrawn` → `1`。
+
+### `withdraw`
+
+```bash
+vela-plugin withdraw <id>@<version> --yes [--source <url>] [--api-key <key>] [--json] [--allow-insecure-http]
+```
+
+把指定的已发布版本从商店正式桶**物理删除**并回退插件最新版本,操作不可逆。命令不做任何交互式询问(防止在 CI 中挂住):未带 `--yes` 时只打印目标与后果并以退出码 `1` 结束,不发出任何请求。所需密钥权限为 `withdraw`。

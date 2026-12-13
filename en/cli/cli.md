@@ -57,11 +57,17 @@ vela-plugin verify bin/vpx/acme.snippets-0.1.0.vpx
 | [`sign`](#sign) / [`verify`](#verify) | Sign / verify a package |
 | [`keygen`](#keygen) | Create a P-256 signing key pair |
 | [`info`](#info--unpack) / [`unpack`](#info--unpack) | Inspect a package header and manifest (or a marketplace listing) / extract (diagnostics) |
+| [`push`](#push) | Upload a new version of an existing plugin using an API key or GitHub Actions trusted publishing |
+| [`status`](#status) | Show API key info, plugins/versions in scope, or a version's inspection status |
+| [`withdraw`](#withdraw) | Physically remove a published version from the marketplace (requires `--yes`) |
 
 Conventions: exit code `0` on success, `1` on failure (readable errors go to stderr, prefixed
-`error:` / `warning:`). Relative paths are accepted and echoed back as absolute. Nothing needs
-elevation; apart from the project's `Properties/launchSettings.json` written by `dev init`,
-only `~/.velashell` and paths you name explicitly are touched.
+`error:` / `warning:`); `push` / `status` / `withdraw` also use exit code `2` for "no conclusion
+yet" (see [§8 Publishing to the marketplace](#8-publishing-to-the-marketplace)) and support
+`--json` (stdout emits a single JSON object; human hints go to stderr). Relative paths are accepted
+and echoed back as absolute. Nothing needs elevation; apart from the project's
+`Properties/launchSettings.json` written by `dev init`, only `~/.velashell` and paths you name
+explicitly are touched.
 
 ---
 
@@ -205,6 +211,10 @@ With no text it lists the first page.
 > returning the latest published version keyed by plugin id (version, `apiLevel`, `minHostVersion`,
 > `minSdkVersion`, signature verdict and publisher fingerprint, `fileSha256`, `packageSize`).
 > The CLI does not use it - it picks from the detail endpoint itself.
+>
+> To also support `push`, `status`, and `withdraw`, a self-hosted marketplace must enable and serve
+> the `/api/publish/*` endpoints documented in the marketplace repository's
+> [docs/api.md](https://github.com/VelaShell/velashell-markets/blob/main/docs/api.md).
 
 ---
 
@@ -437,3 +447,106 @@ breakpoint freezes the plugin process and two missed pings kill it.
 
 **Which process do I attach to?** — The pid is logged, shown on the plugin manager page, and
 written to `~/.velashell/logs/plugin-host-<id>.pid`.
+
+---
+
+## 8. Publishing to the marketplace
+
+> `push`, `status`, and `withdraw` ship with the next `vela-plugin` release and require the target
+> marketplace to enable API keys (`ApiKeys:Enabled=true`; `push --trusted` requires trusted
+> publishing `GitHubOidc:Enabled=true`).
+
+These commands are built for CI pipelines, scripts, and command-line releases. **They cannot claim
+a new plugin id**: the first version of every plugin must still be uploaded manually after signing
+in to the marketplace. Uploaded packages go through the exact same quarantine, static inspection,
+virus scanning, and moderation pipeline as manual uploads.
+
+**Credentials and transport security:**
+
+- The API key is resolved from `--api-key` first, then the `VELA_PLUGIN_API_KEY` environment
+  variable. **Prefer the environment variable**: command-line arguments appear in shell history and
+  process listings. The CLI never writes keys to local config files and validates the key prefix
+  (`vela_`), length, and trailing 6-character checksum locally before sending any request.
+- **Plain HTTP guard**: sending credentials over `http://` to any non-loopback host is refused by
+  default (`localhost`, `127.0.0.1`, and `::1` are allowed). Pass `--allow-insecure-http` only for
+  a trusted internal self-hosted marketplace.
+- **No redirects**: credentialed requests never follow `3xx` redirects; point `--source` directly
+  at the final URL.
+
+**Exit codes (`push` / `status` / `withdraw`):**
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success: `push` accepted (`202`) without `--wait`, published with `--wait`, skipped with `--skip-duplicate`; `status` reached `published` (or key/list query succeeded); `withdraw` completed |
+| `1` | Failure: invalid arguments, network error, authentication/scope/permission error, plugin or version not found, `rejected`, `errored`, `withdrawn`, or `fileSha256` mismatch |
+| `2` | No conclusion yet: `pending` (including `--wait` timeout) or `needs_review` (waiting for manual moderator review) |
+
+**`--json` output format:**
+
+With `--json`, stdout prints a single JSON object and all human progress/hints go to stderr:
+
+- Version result (`push` / `status <id>@<ver>` / `withdraw`):
+  `{ "ok": true|false, "command": "push|status|withdraw", "market": "<url>", "pluginId": "<id>", "version": "<ver>", "result": "<accepted|duplicate|published|needs_review|pending|rejected|errored|withdrawn>", "state": "<state>", "final": true|false, "findings": [...] }`
+  (`rejected`, `errored`, and `withdrawn` exit `1` with `"ok": false` while keeping `findings` for automation.)
+- Key and listings (`status` / `status <id>`):
+  `{ "ok": true, "command": "status", "market": "<url>", "key": { "keyId", "name", "patterns", "permissions", "expiresAt" }, "plugins": [...] }`
+  or `{ "ok": true, "command": "status", "market": "<url>", "pluginId": "<id>", "versions": [...] }`.
+- Request or argument error:
+  `{ "ok": false, "command": "push|status|withdraw", "error": "<message>", "code": "<marketplace code or null>", "httpStatus": <number or null> }`.
+
+### `push`
+
+```bash
+vela-plugin push <pkg.vpx> [--source <url>] [--api-key <key>]
+                 [--release-notes <text> | --release-notes-file <path>]
+                 [--skip-duplicate] [--wait] [--timeout <seconds>]
+                 [--trusted [--audience <aud>]] [--json] [--allow-insecure-http]
+```
+
+| Option | Description |
+| --- | --- |
+| `--source <url>` | Marketplace base URL (overrides `VELA_PLUGIN_MARKET`; defaults to the official marketplace) |
+| `--api-key <key>` | API key (overrides `VELA_PLUGIN_API_KEY`; prefer the environment variable) |
+| `--release-notes <text>` | Inline release notes (mutually exclusive with `--release-notes-file`; if notes start with `-`, use `--release-notes-file`) |
+| `--release-notes-file <path>` | Read release notes from a UTF-8 file |
+| `--skip-duplicate` | Exit `0` when the marketplace answers `409` (already published), useful for CI reruns |
+| `--wait` | Poll inspection status until final, `needs_review`, or timeout |
+| `--timeout <seconds>` | Maximum wait time for `--wait`, default `900` (15 minutes) |
+| `--trusted` | Request a GitHub Actions OIDC token and upload to `/api/uploads/trusted` without an API key (requires `permissions: id-token: write`) |
+| `--audience <aud>` | OIDC audience for `--trusted`, default `velashell-market` |
+| `--json` | Emit a single JSON object to stdout |
+| `--allow-insecure-http` | Allow plain HTTP to non-loopback hosts (trusted internal self-hosted marketplaces only) |
+
+**`--wait` polling behaviour:** starts at 5-second intervals and backs off up to 15 seconds while the
+state stays unchanged; honours `Retry-After` on `429`; exits `1` after 3 consecutive network errors;
+exits `2` **immediately** on `needs_review` (manual review may take a long time and should not hold
+up a CI runner); warns and exits `1` if the marketplace's `fileSha256` does not match the local file
+you pushed.
+
+With `--trusted --wait`: if `VELA_PLUGIN_API_KEY` is also set, the CLI polls the authenticated
+status endpoint; otherwise it polls the public `GET /api/plugins/{id}` listing, returning `0` once
+the version appears or `2` on timeout with a reminder to check "My uploads" on the marketplace for
+rejection or review details.
+
+### `status`
+
+```bash
+vela-plugin status                       # show key metadata and plugins in scope
+vela-plugin status <id>                  # list all versions of a plugin (including quarantined/rejected/withdrawn)
+vela-plugin status <id>@<version>        # show a single version's state and full findings
+```
+
+Accepts `--wait` / `--timeout` (for `<id>@<version>` only), `--source`, `--api-key`, `--json`, and
+`--allow-insecure-http`. For a single version, exit codes map directly from state: `published` → `0`,
+`pending` / `needs_review` → `2`, `rejected` / `errored` / `withdrawn` → `1`.
+
+### `withdraw`
+
+```bash
+vela-plugin withdraw <id>@<version> --yes [--source <url>] [--api-key <key>] [--json] [--allow-insecure-http]
+```
+
+**Physically deletes** the published package from the marketplace's public bucket and rolls the
+plugin's latest version back; this cannot be undone. To keep CI non-interactive, omitting `--yes`
+prints the target and consequences, exits `1`, and sends zero requests. Requires the `withdraw`
+permission on the API key.
