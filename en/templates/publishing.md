@@ -227,9 +227,11 @@ vela-plugin info   dist/xxx.vpx
 - **Always use the same private key for the same id**, or users face the trust prompt again.
 - **Downgrade**: users can install an older `.vpx`; make sure the older version tolerates data
   written by the newer one (rebuild what it cannot read).
-- **Withdrawal**: unlist the affected version and ship a fix quickly. The host has **no** remote
-  revocation mechanism, so versions already on user machines do not disappear — which is exactly
-  why compatibility and safety belong before the release, not after.
+- **Withdrawal**: withdraw the affected version from the marketplace's "My plugins" page or with
+  `vela-plugin withdraw <id>@<version> --yes` (requires an API key with `withdraw` permission), then
+  ship a fix quickly. The host has **no** remote revocation mechanism, so versions already on user
+  machines do not disappear — which is exactly why compatibility and safety belong before the
+  release, not after.
 
 ### 5.3 Producing packages in CI (GitHub Actions)
 
@@ -306,10 +308,25 @@ is rejected via CI just the same.
       id-token: write            # required to request the OIDC token
       contents: read
     steps:
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '11.0.x' }
+
       - uses: actions/download-artifact@v4
         with: { name: vpx, path: dist }
 
       - name: Publish to VelaShell market
+        shell: bash
+        run: |
+          dotnet tool install -g VelaShell.Plugin.Cli
+          for vpx in dist/*.vpx; do
+            vela-plugin push "$vpx" --trusted --skip-duplicate
+          done
+```
+
+Without installing the CLI, you can also request the OIDC token and upload directly with `curl`:
+
+```yaml
+      - name: Publish to VelaShell market (curl)
         shell: bash
         run: |
           for vpx in dist/*.vpx; do
@@ -337,6 +354,138 @@ is rejected via CI just the same.
 The authoritative `audience` is the one shown in the marketplace's "Trusted publishing" drawer (a self-hosted
 marketplace may have changed it). The first-party plugin repository velashell-plugins uses exactly this; see
 the `publish-market` job in its `.github/workflows/release.yml`.
+
+### 5.5 Publishing with API keys (any CI, scripts)
+
+When you run outside GitHub Actions (GitLab CI, Jenkins, local scripts), or when automation also
+needs to inspect scan status (`status`) or withdraw published versions (`withdraw`), use
+marketplace **API keys**.
+
+| Aspect | Trusted publishing (5.4) | API keys (5.5) |
+| --- | --- | --- |
+| Stored secret required | No (short-lived OIDC token) | Yes (protected CI secret / env var) |
+| Capabilities | Upload new versions only | Chosen combination of `read` / `push` / `withdraw` |
+| Supported platforms | GitHub Actions | Any CI, local script, or automation tool |
+| First version | Manual upload after signing in | Manual upload after signing in (cannot claim new ids) |
+
+**Creating an API key on the marketplace:**
+
+1. Upload the plugin's first version manually after signing in (API keys can only publish new
+   versions of existing plugins you own; they never claim a new id).
+2. Open **My plugins → API keys** (available when the marketplace enables `ApiKeys:Enabled=true`)
+   and create a key:
+   - **Scope**: pick specific plugin ids (e.g. `acme.snippets`) or a publisher prefix (`acme.*`)
+     rather than `*` whenever possible. Scope only narrows access within plugins you own.
+   - **Permissions**: regular CI jobs only need `push` (which implies `read` for `--wait`). Avoid
+     granting `withdraw` unless strictly needed, as it physically deletes published packages.
+   - **Lifetime**: required (default 90 days, max 365 days; no non-expiring keys). Rotate by
+     creating a new key and revoking the old one.
+3. The plaintext key (`vela_…`) is **shown only once**. Store it immediately in the
+   `VELA_PLUGIN_API_KEY` secret/environment variable, and keep it separate from your package signing
+   private key (`.pem`).
+
+Packages pushed with an API key go through the exact same quarantine, static inspection, ClamAV,
+and manual-review pipeline as manual uploads.
+
+**Example 1: GitHub Actions with `VELA_PLUGIN_API_KEY`**
+
+```yaml
+  publish-market:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '11.0.x' }
+
+      - uses: actions/download-artifact@v4
+        with: { name: vpx, path: dist }
+
+      - name: Publish with API key
+        shell: bash
+        env:
+          VELA_PLUGIN_API_KEY: ${{ secrets.VELA_PLUGIN_API_KEY }}
+        run: |
+          dotnet tool install -g VelaShell.Plugin.Cli
+          for vpx in dist/*.vpx; do
+            vela-plugin push "$vpx" --skip-duplicate --wait
+          done
+```
+
+**Example 2: Generic shell (GitLab CI / Jenkins / local script)**
+
+```bash
+export VELA_PLUGIN_API_KEY="vela_…"
+dotnet tool install -g VelaShell.Plugin.Cli
+
+set +e
+vela-plugin push dist/acme.snippets-1.2.0.vpx --skip-duplicate --wait --json > result.json
+rc=$?
+set -e
+
+case "$rc" in
+  0) echo "Published (or skipped duplicate)" ;;
+  2) echo "Waiting for review or still scanning; check with vela-plugin status acme.snippets@1.2.0" ;;
+  *) cat result.json; exit 1 ;;
+esac
+```
+
+**Example 3: Calling `/api/publish/*` directly with `curl` (no CLI)**
+
+```bash
+curl -sS --fail-with-body \
+  -H "Authorization: Bearer $VELA_PLUGIN_API_KEY" \
+  -F "file=@dist/acme.snippets-1.2.0.vpx" \
+  -F "releaseNotes=Bug fixes" \
+  https://market.example.com/api/publish/uploads
+
+curl -sS --fail-with-body \
+  -H "Authorization: Bearer $VELA_PLUGIN_API_KEY" \
+  https://market.example.com/api/publish/plugins/acme.snippets/versions/1.2.0
+```
+
+**State and CLI exit-code mapping:**
+
+| `state` | `final` | Meaning | CLI exit code |
+| --- | --- | --- | --- |
+| `pending` | `false` | Queued or scanning in quarantine (including `--wait` timeout) | `2` |
+| `needs_review` | `false` | Flagged with warnings, awaiting manual moderator review (`--wait` exits immediately) | `2` |
+| `published` | `true` | Passed inspection and published | `0` |
+| `rejected` | `true` | Rejected by inspection or moderation (inspect `findings`) | `1` |
+| `errored` | `true` | Scanner engine error; safe to re-push the same package later | `1` |
+| `withdrawn` | `true` | Withdrawn from the marketplace | `1` |
+
+**If a key leaks:**
+
+1. Immediately **revoke** the key under **My plugins → API keys** (revocation takes effect on the
+   very next request and cannot be undone).
+2. Inspect the key's **Last used** timestamp, source address, and User-Agent to see whether it was
+   used unexpectedly.
+3. Find every version uploaded with `publishedVia = apikey:<keyId>` (in "My uploads" or via
+   `vela-plugin status <id>`) and withdraw any affected versions.
+
+### 5.6 Letting scripts or AI agents manage your plugins
+
+When wiring up scripts or AI agents to check scan progress or release packages, follow least
+privilege and structured output:
+
+- **Minimal scope and permissions**: grant `read` only for status checks; grant `push` only when
+  releasing; never grant `withdraw` unless automated withdrawal is explicitly required. Narrow the
+  scope to specific plugin ids or a publisher prefix.
+- **Pass credentials only via environment variables**: provide `VELA_PLUGIN_API_KEY` through the
+  environment; never embed keys in repository files, prompts, or logs.
+- **Always rely on `--json` and exit codes** instead of scraping human-readable output. Typical
+  workflow:
+  1. Run `vela-plugin status --json` to confirm the key is valid and scoped as expected.
+  2. Run `vela-plugin push <pkg.vpx> --skip-duplicate --wait --json` to upload and wait for checks.
+  3. Exit code `2` (`needs_review` or `pending`) means waiting on human review or ongoing checks —
+     **do not retry pushing in a loop**; report the status to a human or re-check later with
+     `vela-plugin status <id>@<version> --json`.
+  4. On exit code `1`, inspect `findings` when `state == "rejected"`; when `state == "errored"`,
+     retrying the same package later is safe.
+- **`withdraw` is irreversible**: the command requires an explicit `--yes` and never prompts
+  interactively; run it only after confirming the exact `<id>@<version>`.
+- For direct HTTP integration without the CLI, see the full endpoint and error-code contract in
+  the marketplace repository's [docs/api.md](https://github.com/VelaShell/velashell-markets/blob/main/docs/api.md).
 
 ---
 

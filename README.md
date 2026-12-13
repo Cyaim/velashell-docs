@@ -30,6 +30,7 @@ zh/                    en/                    内容
 | 写一个 VelaShell 插件 | [开发指南](zh/templates/dev-guide.md) · [Dev guide](en/templates/dev-guide.md) |
 | 查 `vela-plugin` 命令 | [CLI 手册](zh/cli/cli.md) · [CLI manual](en/cli/cli.md) |
 | 把插件打包发布出去 | [打包与发布](zh/templates/publishing.md) · [Publishing](en/templates/publishing.md) |
+| 让 CI、脚本或 AI 自动发版 | [发布指南 §5.5–5.6](zh/templates/publishing.md#55-用-api-密钥发布任何-ci脚本) · [Publishing §5.5–5.6](en/templates/publishing.md#55-publishing-with-api-keys-any-ci-scripts) |
 | 查插件能调用哪些 API | [SDK 参考](zh/sdk/sdk-reference.md) · [SDK reference](en/sdk/sdk-reference.md) |
 | 理解插件系统为什么长这样 | [插件蓝图](zh/plugins/) · [Blueprint](en/plugins/) |
 | 让团队从 IM 里用 / 让别的 agent 调 | [协作接入](zh/plugins/协作接入.md) · [Collaboration](en/plugins/collaboration.md) |

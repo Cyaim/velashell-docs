@@ -214,7 +214,7 @@ vela-plugin info   dist/xxx.vpx        # 包头、指纹、清单三者对得上
   数据结构变了要自己做迁移 —— 卸载才会清数据,升级不会。
 - **同 id 请始终用同一把私钥**:换钥会让用户在升级时重新面对信任提示。
 - **降级**:用户可以装回旧版 `.vpx`;若新版写过不兼容的数据结构,旧版要能容忍(读不懂就重建)。
-- **撤回**:发现严重问题时在商店下架该版本并尽快发补丁版。宿主目前**没有**远程吊销机制,
+- **撤回**:发现严重问题时可在商店「我的插件」里撤回该版本,或用 `vela-plugin withdraw <id>@<version> --yes`(需带 `withdraw` 权限的 API 密钥)从商店物理删除该版本并尽快发补丁版。宿主目前**没有**远程吊销机制,
   所以已经装到用户机器上的版本不会自动消失 —— 这是把兼容性与安全性做在发布前的理由。
 
 ### 5.3 CI 里出包(GitHub Actions 示例)
@@ -288,10 +288,25 @@ jobs:
       id-token: write            # 申请 OIDC 令牌必需
       contents: read
     steps:
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '11.0.x' }
+
       - uses: actions/download-artifact@v4
         with: { name: vpx, path: dist }
 
       - name: Publish to VelaShell market
+        shell: bash
+        run: |
+          dotnet tool install -g VelaShell.Plugin.Cli
+          for vpx in dist/*.vpx; do
+            vela-plugin push "$vpx" --trusted --skip-duplicate
+          done
+```
+
+不装 CLI 也可以直接用 `curl` 申请 OIDC 令牌并上传:
+
+```yaml
+      - name: Publish to VelaShell market (curl)
         shell: bash
         run: |
           for vpx in dist/*.vpx; do
@@ -318,6 +333,115 @@ jobs:
 
 `audience` 以商店「可信发布」抽屉里显示的为准(自行部署的商店可能改过)。
 第一方插件仓库 velashell-plugins 的发布流水线用的就是这套,见它的 `.github/workflows/release.yml` 里的 `publish-market` 任务。
+
+### 5.5 用 API 密钥发布(任何 CI、脚本)
+
+如果你不在 GitHub Actions 上(例如 GitLab CI、Jenkins、本机脚本),或者除了推送外还需要自动化查询检测状态(`status`)或撤回已发布版本(`withdraw`),可以使用商店的 **API 密钥**。
+
+| 维度 | 可信发布(5.4) | API 密钥(5.5) |
+| --- | --- | --- |
+| 是否需要长期存机密 | 不需要(OIDC 令牌分钟级过期) | 需要(保存为受保护的环境变量/机密) |
+| 能做什么 | 仅上传新版本 | 按所选权限组合:`read` / `push` / `withdraw` |
+| 适用平台 | GitHub Actions | 任何 CI、本机脚本、自动化工具 |
+| 首个版本 | 须登录商店手动上传 | 须登录商店手动上传(不能认领新 id) |
+
+**在商店生成 API 密钥:**
+
+1. 先登录商店手动上传该插件的首个版本(API 密钥只能给名下已有插件推新版本,不能认领新 id)。
+2. 进入商店「我的插件」页头点击 **API 密钥**(需要商店已开启 `ApiKeys:Enabled=true`),生成一把新密钥:
+   - **插件范围**:尽量只选具体插件 id(如 `acme.snippets`)或发布者前缀(`acme.*`),必要时才选全部(`*`)。范围只在「插件存在且归你所有」之上收窄。
+   - **权限**:常规 CI 只勾选 `push`(已隐含 `read`,可配合 `--wait` 轮询);`withdraw` 会把已发布版本从正式桶物理删除,非必要不要勾。
+   - **有效期**:必填,默认 90 天,最长 365 天(无永久密钥)。到期前新建一把替换并吊销旧密钥即可。
+3. 密钥明文(`vela_…`)**只在生成成功时显示一次**,立刻存进 CI 机密变量 `VELA_PLUGIN_API_KEY`。请将 API 密钥与包签名私钥(`.pem`)分开保管。
+
+上传后的包与手动上传走完全相同的隔离与检测流水线,任何告警仍会转人工复核。
+
+**示例一:GitHub Actions 使用 `VELA_PLUGIN_API_KEY`**
+
+```yaml
+  publish-market:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '11.0.x' }
+
+      - uses: actions/download-artifact@v4
+        with: { name: vpx, path: dist }
+
+      - name: Publish with API key
+        shell: bash
+        env:
+          VELA_PLUGIN_API_KEY: ${{ secrets.VELA_PLUGIN_API_KEY }}
+        run: |
+          dotnet tool install -g VelaShell.Plugin.Cli
+          for vpx in dist/*.vpx; do
+            vela-plugin push "$vpx" --skip-duplicate --wait
+          done
+```
+
+**示例二:通用 shell(GitLab CI / Jenkins / 本机脚本)**
+
+```bash
+export VELA_PLUGIN_API_KEY="vela_…"
+dotnet tool install -g VelaShell.Plugin.Cli
+
+set +e
+vela-plugin push dist/acme.snippets-1.2.0.vpx --skip-duplicate --wait --json > result.json
+rc=$?
+set -e
+
+case "$rc" in
+  0) echo "已发布(或已跳过重复版本)" ;;
+  2) echo "等待人工复核或仍在检测中,稍后运行 vela-plugin status acme.snippets@1.2.0 查看" ;;
+  *) cat result.json; exit 1 ;;
+esac
+```
+
+**示例三:不装 CLI,用 `curl` 直接调发布接口**
+
+```bash
+curl -sS --fail-with-body \
+  -H "Authorization: Bearer $VELA_PLUGIN_API_KEY" \
+  -F "file=@dist/acme.snippets-1.2.0.vpx" \
+  -F "releaseNotes=Bug fixes" \
+  https://market.example.com/api/publish/uploads
+
+curl -sS --fail-with-body \
+  -H "Authorization: Bearer $VELA_PLUGIN_API_KEY" \
+  https://market.example.com/api/publish/plugins/acme.snippets/versions/1.2.0
+```
+
+**状态与 CLI 退出码对照:**
+
+| `state` | `final` | 含义 | CLI 退出码 |
+| --- | --- | --- | --- |
+| `pending` | `false` | 正在隔离区排队或检测中(含 `--wait` 超时) | `2` |
+| `needs_review` | `false` | 命中告警,等待审核员人工复核(`--wait` 立即退出) | `2` |
+| `published` | `true` | 已通过检测并上架 | `0` |
+| `rejected` | `true` | 检测未通过(查看 `findings`) | `1` |
+| `errored` | `true` | 检测引擎故障,可稍后重推同一个包 | `1` |
+| `withdrawn` | `true` | 已撤回 | `1` |
+
+**密钥泄露后的止损步骤:**
+
+1. 立刻在商店「我的插件 → API 密钥」里**吊销**该密钥(吊销对下一个请求立即生效,不可恢复)。
+2. 查看列表中该密钥的「最后使用」时间、来源地址与 User-Agent,判断是否发生异常调用。
+3. 在「我的上传」或通过 `vela-plugin status <id>` 按 `publishedVia`(`apikey:<keyId>`)找出该密钥推过的版本,必要时立即撤回并轮换受影响的版本。
+
+### 5.6 让脚本或 AI agent 管理自己的插件
+
+如果希望自动化脚本或 AI agent 替你查审核进展或发版,请按最小权限与机器可读输出两条纪律配置:
+
+- **最小范围与最小权限**:只查状态就只给 `read`;需要发版再给 `push`;除非确实需要自动撤回,否则**不要给 `withdraw`**。范围尽量收窄到具体插件 id 或前缀。
+- **凭据只走环境变量**:把密钥放到 `VELA_PLUGIN_API_KEY`,绝不写进仓库文件、提示词或日志输出中。
+- **始终使用 `--json` 与退出码判断结果**,不要去正则解析人读文本。推荐流程:
+  1. 先运行 `vela-plugin status --json` 确认当前密钥有效、范围与权限符合预期;
+  2. 运行 `vela-plugin push <pkg.vpx> --skip-duplicate --wait --json` 推送并等待检测;
+  3. 退出码为 `2`(`needs_review` 或 `pending`)表示正在等人工复核或仍在检测,**不要循环重推同一个包**,把状态报告给人或稍后用 `vela-plugin status <id>@<version> --json` 复查;
+  4. 退出码为 `1` 且 `state == "rejected"` 时直接读取 `findings` 定位原因;`state == "errored"` 为引擎故障,稍后可重试。
+- **`withdraw` 是不可逆操作**:命令行要求显式传 `--yes` 且不做交互确认,只有收到明确指令并确认目标 `<id>@<version>` 后才能执行。
+- 直接调用 HTTP 接口而非 CLI 时,完整端点与错误码清单见市场仓库的 [docs/api.md](https://github.com/VelaShell/velashell-markets/blob/main/docs/api.md)。
 
 ---
 
