@@ -1,7 +1,7 @@
 # 编译、打包、签名与发布
 
 > 相关文档:[开发指南](dev-guide.md) · [CLI 手册](../cli/cli.md) · [SDK 参考](../sdk/sdk-reference.md)
-> 插件商店:<http://market.easilynet.top>
+> 插件商店:<https://market.easilynet.top>
 
 本篇讲插件从"本机能跑"到"别人能装"的全过程。三件事:**出一个正确的包**、
 **签一个稳定的名**、**把它交到用户手里**。
@@ -172,7 +172,7 @@ vela-plugin verify dist/acme.snippets-0.1.0.vpx -k "MFkwEw..."   # 期望公钥
 
 ## 5. 发布到插件商店
 
-VelaShell 的插件商店在 <http://market.easilynet.top>。
+VelaShell 的插件商店在 <https://market.easilynet.top>。
 
 上架之后,用户装你的插件有两条路:
 

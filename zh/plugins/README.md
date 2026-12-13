@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | [dev-guide.md](../templates/dev-guide.md) | **开发指南(已实现)**:快速上手、清单、生命周期、能力 API、隔离模式、测试、部署、性能纪律 | 插件开发者(必读) |
 | [cli.md](../cli/cli.md) | **`vela-plugin` 手册**:开发内环(`dev init`)、体检(`doctor`)、校验/打包/签名、宿主启动参数 | 插件开发者 |
-| [publishing.md](../templates/publishing.md) | **打包与发布**:Release 构建、`.vpx`、签名与信任、发布到[插件商店](http://market.easilynet.top)、CI 出包 | 插件开发者 |
+| [publishing.md](../templates/publishing.md) | **打包与发布**:Release 构建、`.vpx`、签名与信任、发布到[插件商店](https://market.easilynet.top)、CI 出包 | 插件开发者 |
 | [sdk-reference.md](../sdk/sdk-reference.md) | **SDK 参考**:包结构、入口契约、能力域一览、SDK 版本历史、测试替身、装载模型 | 插件开发者 |
 | [STATUS.md](STATUS.md) | **进度总览(单一权威)**:分项完成度、验收证据、刻意决策、下一步建议 | 所有人 |
 | [协作接入.md](协作接入.md) | **协作接入(已实现)**:IM 桥接(飞书/钉钉/Telegram/企微)的配置步骤与安全模型、聊天里的斜杠命令、对外 MCP 服务端的接入方式 | 用户、插件开发者 |

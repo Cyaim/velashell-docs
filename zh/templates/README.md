@@ -5,7 +5,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [dev-guide.md](dev-guide.md) | **开发指南**:快速上手、清单、生命周期、能力 API、隔离模式、测试、部署、性能纪律 |
-| [publishing.md](publishing.md) | **打包与发布**:Release 构建、`.vpx`、签名与信任、发布到[插件商店](http://market.easilynet.top)、CI 出包、API 密钥推送 / 撤回 / 查状态 |
+| [publishing.md](publishing.md) | **打包与发布**:Release 构建、`.vpx`、签名与信任、发布到[插件商店](https://market.easilynet.top)、CI 出包、API 密钥推送 / 撤回 / 查状态 |
 | [release-process.md](release-process.md) | **`velashell-plugin-templates` 怎么发版**:模板包的 Release 流程、两个版本号的分工、NuGet 可信发布配置 |
 
 对应仓库:[velashell-plugin-templates](https://github.com/VelaShell/velashell-plugin-templates)

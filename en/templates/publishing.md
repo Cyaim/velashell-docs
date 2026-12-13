@@ -1,7 +1,7 @@
 # Building, Packaging, Signing and Publishing
 
 > See also: [Development Guide](dev-guide.md) · [CLI Manual](../cli/cli.md) · [SDK Reference](../sdk/sdk-reference.md)
-> Plugin marketplace: <http://market.easilynet.top>
+> Plugin marketplace: <https://market.easilynet.top>
 
 This page covers the road from "it runs on my machine" to "other people can install it".
 Three things: **produce a correct package**, **sign it under a stable identity**, and
@@ -181,7 +181,7 @@ The fingerprint is the only thing users can verify, and upgrade continuity depen
 
 ## 5. Publishing to the marketplace
 
-The VelaShell plugin marketplace is at <http://market.easilynet.top>.
+The VelaShell plugin marketplace is at <https://market.easilynet.top>.
 
 Once listed, users have two ways to install your plugin:
 

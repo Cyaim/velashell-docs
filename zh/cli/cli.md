@@ -40,7 +40,7 @@ vela-plugin verify bin/vpx/acme.snippets-0.1.0.vpx
 
 | 命令 | 作用 |
 | --- | --- |
-| [`install`](#install) | 从[插件商店](http://market.easilynet.top)按 id 装,或装一个本地 `.vpx` |
+| [`install`](#install) | 从[插件商店](https://market.easilynet.top)按 id 装,或装一个本地 `.vpx` |
 | [`uninstall`](#uninstall) | 删掉一个已安装插件的目录 |
 | [`update`](#update) | 把已安装插件升到商店上的新版 |
 | [`list`](#list) | 列出本机装了哪些插件、哪来的、签没签名 |

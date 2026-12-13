@@ -41,7 +41,7 @@ vela-plugin verify bin/vpx/acme.snippets-0.1.0.vpx
 
 | Command | Purpose |
 | --- | --- |
-| [`install`](#install) | Install by id from the [marketplace](http://market.easilynet.top), or install a local `.vpx` |
+| [`install`](#install) | Install by id from the [marketplace](https://market.easilynet.top), or install a local `.vpx` |
 | [`uninstall`](#uninstall) | Remove an installed plugin's directory |
 | [`update`](#update) | Move installed plugins up to newer marketplace versions |
 | [`list`](#list) | Show what is installed, where it came from, whether it is signed |

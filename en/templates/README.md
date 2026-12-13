@@ -6,7 +6,7 @@
 | Document | Contents |
 | --- | --- |
 | [dev-guide.md](dev-guide.md) | **Dev guide**: getting started, manifest, lifecycle, capability APIs, isolation modes, testing, deployment, performance discipline |
-| [publishing.md](publishing.md) | **Packaging and publishing**: Release builds, `.vpx`, signing and trust, shipping to the [marketplace](http://market.easilynet.top), CI packaging, API key push / withdraw / status |
+| [publishing.md](publishing.md) | **Packaging and publishing**: Release builds, `.vpx`, signing and trust, shipping to the [marketplace](https://market.easilynet.top), CI packaging, API key push / withdraw / status |
 | [release-process.md](release-process.md) | **How `velashell-plugin-templates` is released**: the templates package's Release flow, what each of the two version numbers is for, NuGet Trusted Publishing setup |
 
 Repository: [velashell-plugin-templates](https://github.com/VelaShell/velashell-plugin-templates)

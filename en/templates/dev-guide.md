@@ -146,7 +146,7 @@ DLLs stay out of the output and `.vpx`. Do not put `VelaShell.PluginSdk.dll` or 
 vela-plugin install velashell.redis      # since SDK 1.5.0
 ```
 
-Fetches the package by id from the [marketplace](http://market.easilynet.top), checks its digests and signature, and extracts it into `~/.velashell/plugins/<id>/`; restart the host to load it. `search` / `list` / `update` / `uninstall` round it out — see the [CLI manual](../cli/cli.md#2-installing-from-the-marketplace).
+Fetches the package by id from the [marketplace](https://market.easilynet.top), checks its digests and signature, and extracts it into `~/.velashell/plugins/<id>/`; restart the host to load it. `search` / `list` / `update` / `uninstall` round it out — see the [CLI manual](../cli/cli.md#2-installing-from-the-marketplace).
 
 **Method 2: `.vpx` package**. Sidebar plugin icon → Plugin Management page → select the file with "Install .vpx…" (validates the container and manifest, guards against zip slip and zip bombs, extracts into the user directory, replaces the old version for the same id, and activates according to the activation policy). The command-line equivalent is `vela-plugin install <package.vpx>`. Uninstallation is also a one-click operation on the management page (deletes the directory and clears database data).
 
@@ -1288,7 +1288,7 @@ actual entry points and marshalling behavior.
 | One process + IPC per plugin (02/04/05) | **Implemented** (`hostMode: "isolated"`, see §6): named pipes + lightweight RPC + heartbeat + automatic crash-restart backoff |
 | Permission system + Broker (06) | Not implemented: v1 targets first-party and self-installed plugins; installation implies trust |
 | UI contribution points / VelaUI (08) | Available: command-palette commands + full Avalonia panels (dockable tabs in inProcess; always separate card windows in isolated processes) + plugin management page. The VelaUI declarative tree is **not being pursued** by user decision; cross-process dock embedding is deprecated (see the notes in 08); sidebar/status-bar mounting points are deferred |
-| `.vpx` packaging / signing / store (03/10) | **Packaging and signing are implemented** (own container + ECDSA signatures, see §12); **the marketplace has a client**: `vela-plugin install/search/update/list/uninstall` against [market.easilynet.top](http://market.easilynet.top) or a self-hosted source (see the [CLI manual](../cli/cli.md#2-installing-from-the-marketplace)). **A marketplace UI inside the host is still future work** |
+| `.vpx` packaging / signing / store (03/10) | **Packaging and signing are implemented** (own container + ECDSA signatures, see §12); **the marketplace has a client**: `vela-plugin install/search/update/list/uninstall` against [market.easilynet.top](https://market.easilynet.top) or a self-hosted source (see the [CLI manual](../cli/cli.md#2-installing-from-the-marketplace)). **A marketplace UI inside the host is still future work** |
 | Activation events / lazy activation (03) | **Implemented**: `onStartup` / `onCommand:<id>` + `contributes.commands` placeholders; other event types (onSessionConnect/onFileOpen, etc.) are deferred |
 | Idle reclamation (04) | **Implemented** (isolated mode + `idlePolicy: "recyclable"`) |
 | secrets / clipboard capability domains (07) | **Implemented** (§5.10/§5.11; without a permission system, installation implies trust) |

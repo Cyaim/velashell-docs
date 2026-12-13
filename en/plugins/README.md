@@ -31,7 +31,7 @@ Make VelaShell an **extensible operations workbench**: plugins run in independen
 | --- | --- | --- |
 | [dev-guide.md](../templates/dev-guide.md) | **Development guide (implemented)**: quick start, manifest, lifecycle, capability APIs, isolation modes, testing, deployment, performance discipline | Plugin developers (required reading) |
 | [cli.md](../cli/cli.md) | **`vela-plugin` manual**: development inner loop (`dev init`), health check (`doctor`), validate/pack/sign, host launch arguments | Plugin developers |
-| [publishing.md](../templates/publishing.md) | **Packaging and publishing**: release build, `.vpx`, signing and trust, submitting to the [marketplace](http://market.easilynet.top), CI packaging | Plugin developers |
+| [publishing.md](../templates/publishing.md) | **Packaging and publishing**: release build, `.vpx`, signing and trust, submitting to the [marketplace](https://market.easilynet.top), CI packaging | Plugin developers |
 | [sdk-reference.md](../sdk/sdk-reference.md) | **SDK reference**: packages, entry contract, capability surface, SDK version history, test doubles, loading model | Plugin developers |
 | [STATUS.md](STATUS.md) | **Progress overview (single source of truth)**: completion by area, acceptance evidence, deliberate decisions, next-step recommendations | Everyone |
 | [collaboration.md](collaboration.md) | **Collaboration (implemented)**: setting up the chat bridge (Feishu/DingTalk/Telegram/WeCom) and its security model, slash commands, and how external agents connect to the outbound MCP server | Users, plugin developers |
